@@ -2,8 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { formatDateTime } from '../lib/format.mjs';
+import { UNREAD_EVENT } from '../hooks/useUnreadCount';
+import { Icon } from './ui';
 
-export default function NotificationBell({ dark = false }) {
+export const OPEN_NOTIFICATIONS_EVENT = 'techibase-open-notifications';
+
+export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -13,6 +17,25 @@ export default function NotificationBell({ dark = false }) {
   const fetchUnreadCount = () => {
     axios.get('/api/notifications/unread-count').then(res => setUnreadCount(res.data.count)).catch(() => {});
   };
+
+  // The bottom bar badge listens to this event; the « Plus » sheet can ask for the list to open.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(UNREAD_EVENT, { detail: unreadCount }));
+  }, [unreadCount]);
+  useEffect(() => {
+    const openList = () => {
+      axios.get('/api/notifications').then(res => setItems(res.data)).catch(() => {});
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_NOTIFICATIONS_EVENT, openList);
+    return () => window.removeEventListener(OPEN_NOTIFICATIONS_EVENT, openList);
+  }, []);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
 
   useEffect(() => {
     fetchUnreadCount();
@@ -53,15 +76,16 @@ export default function NotificationBell({ dark = false }) {
   return (
     <div className="relative" ref={ref}>
       <button
+        type="button"
         onClick={toggle}
-        className={`relative p-2 rounded-lg transition-colors ${dark ? 'text-gray-300 hover:text-white hover:bg-gray-800' : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
-        aria-label="Notifications"
+        className="relative inline-flex items-center justify-center min-h-touch min-w-touch rounded-control text-fg-muted hover:text-fg hover:bg-surface-muted"
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} non lue${unreadCount > 1 ? 's' : ''}` : 'Notifications'}
+        aria-expanded={open}
+        aria-haspopup="true"
       >
-        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-        </svg>
+        <Icon name="bell" size={20} />
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 bg-red-600 text-white text-[11px] rounded-full min-w-[16px] h-4 flex items-center justify-center px-1">
+          <span aria-hidden="true" className="absolute top-1 right-1 bg-danger text-on-accent text-meta font-semibold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -72,7 +96,7 @@ export default function NotificationBell({ dark = false }) {
           <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
             <h3 className="font-semibold text-gray-800 dark:text-gray-100 text-sm">Notifications</h3>
             {unreadCount > 0 && (
-              <button onClick={markAllRead} className="text-xs text-blue-600 dark:text-blue-400 hover:underline">Tout marquer comme lu</button>
+              <button onClick={markAllRead} className="text-sm text-primary-fg min-h-touch px-2 hover:underline">Tout marquer comme lu</button>
             )}
           </div>
           <div className="overflow-y-auto flex-1">
