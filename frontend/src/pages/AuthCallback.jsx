@@ -1,8 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { Spinner } from '../components/ui';
+import usePageTitle from '../lib/usePageTitle';
 
 export default function AuthCallback() {
+  usePageTitle('Connexion');
   const { loginWithToken } = useAuth();
   const navigate = useNavigate();
   const ran = useRef(false);
@@ -21,8 +24,11 @@ export default function AuthCallback() {
   }, [loginWithToken, navigate]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-900">
-      <div className="text-white text-xl">Connexion...</div>
-    </div>
+    <main id="main-content" className="min-h-screen flex items-center justify-center bg-canvas text-fg">
+      <p role="status" className="flex items-center gap-3 text-section">
+        <Spinner size={24} />
+        Connexion en cours…
+      </p>
+    </main>
   );
 }
