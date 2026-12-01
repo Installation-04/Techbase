@@ -89,7 +89,7 @@ export default function Login() {
                   Continuer avec Microsoft 365
                 </a>
               )}
-              <div className="flex items-center gap-3 text-gray-500 text-xs">
+              <div className="flex items-center gap-3 text-gray-400 text-xs">
                 <div className="flex-1 h-px bg-gray-700" />
                 ou
                 <div className="flex-1 h-px bg-gray-700" />
@@ -138,7 +138,7 @@ export default function Login() {
                 placeholder="••••••••"
               />
               {mode === 'register' && (
-                <p className="text-xs text-gray-500 mt-1">Au moins 8 caractères</p>
+                <p className="text-xs text-gray-400 mt-1">Au moins 8 caractères</p>
               )}
             </div>
 

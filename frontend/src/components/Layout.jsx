@@ -8,6 +8,7 @@ export default function Layout({ children }) {
 
   return (
     <div className="flex h-screen bg-gray-100 dark:bg-gray-950 overflow-hidden">
+      <a href="#main-content" className="skip-link">Aller au contenu</a>
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
@@ -53,7 +54,7 @@ export default function Layout({ children }) {
           </div>
         </header>
 
-        <main className="flex-1 overflow-auto p-4 md:p-6">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto p-4 md:p-6">
           {children}
         </main>
       </div>

@@ -1,0 +1,71 @@
+import React from 'react';
+
+// One small family of stroke icons (24x24 grid, currentColor), replacing the emoji of the
+// old screens: they follow the theme colour and look the same on every device.
+// Decorative by default (aria-hidden): the text next to it, or the aria-label of the
+// IconButton that contains it, carries the meaning. Pass `title` for a standalone icon.
+const PATHS = {
+  check: 'M5 13l4 4L19 7',
+  x: 'M6 6l12 12M18 6L6 18',
+  plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  circle: 'M12 21a9 9 0 100-18 9 9 0 000 18z',
+  play: 'M8 5v14l11-7z',
+  ban: 'M12 21a9 9 0 100-18 9 9 0 000 18zM5.6 5.6l12.8 12.8',
+  user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0',
+  clock: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
+  alert: 'M12 3l10 18H2L12 3zM12 10v5M12 18h.01',
+  info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v5M12 8h.01',
+  'arrow-up': 'M12 19V5M6 11l6-6 6 6',
+  'arrow-down': 'M12 5v14M6 13l6 6 6-6',
+  'arrow-left': 'M19 12H5M11 6l-6 6 6 6',
+  'arrow-right': 'M5 12h14M13 6l6 6-6 6',
+  'chevron-down': 'M6 9l6 6 6-6',
+  'chevron-up': 'M6 15l6-6 6 6',
+  'chevron-right': 'M9 6l6 6-6 6',
+  search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  pencil: 'M4 20l4-1L19 8l-3-3L5 16l-1 4zM14 7l3 3',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01',
+  refresh: 'M20 12a8 8 0 11-2.3-5.7M20 4v5h-5',
+  inbox: 'M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h5l1 2h4l1-2h5',
+  wifi: 'M2 9a15 15 0 0120 0M5 13a10 10 0 0114 0M8.5 16.5a5 5 0 017 0M12 20h.01',
+};
+
+export const ICON_NAMES = Object.keys(PATHS);
+
+export default function Icon({ name, size = 16, title, className = '', strokeWidth = 2, ...rest }) {
+  const d = PATHS[name];
+  if (!d) {
+    if (import.meta.env?.DEV) console.warn(`<Icon>: unknown icon "${name}"`);
+    return null;
+  }
+  const solid = name === 'play';
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill={solid ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`shrink-0 ${className}`}
+      role={title ? 'img' : undefined}
+      aria-hidden={title ? undefined : true}
+      aria-label={title}
+      focusable="false"
+      {...rest}
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
+// Accepts an icon name ('check') or a ready element (<MyIcon />) wherever a component takes an `icon` prop.
+export function renderIcon(icon, props) {
+  if (!icon) return null;
+  return typeof icon === 'string' ? <Icon name={icon} {...props} /> : icon;
+}

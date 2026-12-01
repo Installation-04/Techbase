@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
+import { formatDateTime } from '../lib/format.mjs';
 import Users from './Users';
 import AuditLog from './AuditLog';
 import { MODE_LABELS, updateInstructions, formatBytes, formatDuration, plainNotes } from '../lib/adminInfo.mjs';
@@ -174,7 +175,7 @@ function SystemTab() {
       <Card title="Version">
         <dl>
           <Row label="Version installée">v{info.version}</Row>
-          <Row label="Dernière version publiée">{info.latest ? <>v{info.latest.version}{info.latest.prerelease && <span className="text-gray-400"> (bêta)</span>}</> : '—'}</Row>
+          <Row label="Dernière version publiée">{info.latest ? <>v{info.latest.version}{info.latest.prerelease && <span className="text-fg-subtle"> (bêta)</span>}</> : '—'}</Row>
           <Row label="État">{status}</Row>
           <Row label="Type d'installation">{MODE_LABELS[info.mode] || info.mode}</Row>
           {info.pinned && <Row label="Version fixée dans .env"><code className="text-xs">{info.pinned}</code></Row>}
@@ -227,7 +228,7 @@ function HealthTab() {
           <Row label="Serveur en marche depuis">{formatDuration(h.uptimeSeconds)}</Row>
           <Row label="Tâches quotidiennes">
             {h.scheduler
-              ? <>Dernier passage le {new Date(h.scheduler.at).toLocaleString('fr-CA')} · {h.scheduler.created} bon(s) créé(s)</>
+              ? <>Dernier passage le {formatDateTime(h.scheduler.at)} · {h.scheduler.created} bon(s) créé(s)</>
               : <span className="text-gray-500 dark:text-gray-400">Aucun passage enregistré</span>}
           </Row>
           <Row label="Courriels (Resend)">{h.email ? <Badge tone="green">Configurés</Badge> : <Badge tone="gray">Non configurés</Badge>}</Row>

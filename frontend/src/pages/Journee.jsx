@@ -2,21 +2,11 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { formatDate } from '../lib/dates.mjs';
+import { formatDayLine } from '../lib/format.mjs';
+import { STATUS_ORDER, STATUS_LABELS, STATUS_META, PRIORITY_ORDER, PRIORITY_LABELS, PRIORITY_META } from '../lib/status.mjs';
 
-const STATUS_LABELS = { open: 'Ouvert', assigned: 'Assigné', in_progress: 'En cours', done: 'Terminé' };
-const STATUS_BADGE = {
-  open: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
-  assigned: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300',
-  in_progress: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
-  done: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300',
-};
-const PRIORITY_LABELS = { low: 'Basse', medium: 'Moyenne', high: 'Haute', urgent: 'Urgente' };
-const PRIORITY_COLORS = {
-  low: 'text-gray-500 dark:text-gray-400',
-  medium: 'text-blue-600 dark:text-blue-400',
-  high: 'text-orange-600 dark:text-orange-400',
-  urgent: 'text-red-600 dark:text-red-400 font-semibold',
-};
+const STATUS_BADGE = Object.fromEntries(STATUS_ORDER.map((st) => [st, STATUS_META[st].badge.replace(/ border-\S+/, '')]));
+const PRIORITY_COLORS = Object.fromEntries(PRIORITY_ORDER.map((p) => [p, PRIORITY_META[p].text]));
 
 // The technician's calendar day, not the server's: "YYYY-MM-DD" from the local clock.
 function localDate() {
@@ -164,7 +154,7 @@ function WorkOrderCard({ wo, onChanged, onError }) {
           <button
             onClick={() => transition('in_progress')}
             disabled={busy}
-            className={`${TOUCH} flex-1 min-w-[8rem] bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50`}
+            className={`${TOUCH} flex-1 min-w-[8rem] bg-amber-700 text-white hover:bg-amber-800 disabled:opacity-50`}
           >
             ▶ Démarrer
           </button>
@@ -234,14 +224,14 @@ export default function Journee() {
   const orders = data?.workOrders || [];
   const todo = orders.filter(w => w.status !== 'done');
   const finished = orders.filter(w => w.status === 'done');
-  const today = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const today = formatDayLine();
 
   return (
     <div className="max-w-2xl mx-auto">
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Ma journée</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 capitalize">{today}</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">{today}</p>
         </div>
         <button
           onClick={load}

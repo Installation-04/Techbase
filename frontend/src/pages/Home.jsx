@@ -4,9 +4,8 @@ import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import GlobalSearch from '../components/GlobalSearch';
 import { formatDate } from '../lib/dates.mjs';
+import { STATUS_LABELS, STATUS_ORDER } from '../lib/status.mjs';
 
-const STATUS_LABELS = { open: 'Ouvert', assigned: 'Assigné', in_progress: 'En cours', done: 'Terminé', cancelled: 'Annulé' };
-const STATUS_ORDER = ['open', 'assigned', 'in_progress', 'done', 'cancelled'];
 // Height of the tallest bar of the interventions chart (its container is h-32 = 128 px, minus the month label).
 const CHART_BAR_MAX_PX = 96;
 
@@ -19,7 +18,7 @@ function AlertList({ title, tone, rows, dateKey, emptyText, onOpen }) {
     <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-5">
       <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3">{title} ({rows.length})</h2>
       {rows.length === 0 ? (
-        <p className="text-center text-gray-400 dark:text-gray-400 text-sm py-4">{emptyText}</p>
+        <p className="text-center text-fg-subtle text-sm py-4">{emptyText}</p>
       ) : (
         <ul className="divide-y divide-gray-50 dark:divide-gray-800 max-h-64 overflow-y-auto">
           {rows.map(r => (
@@ -42,7 +41,7 @@ function AlertList({ title, tone, rows, dateKey, emptyText, onOpen }) {
 function StatTile({ label, value, tone = 'default', onClick }) {
   const toneClasses = {
     default: 'text-gray-900 dark:text-gray-100',
-    warning: value > 0 ? 'text-orange-600 dark:text-orange-400' : 'text-gray-900 dark:text-gray-100',
+    warning: value > 0 ? 'text-orange-700 dark:text-orange-400' : 'text-gray-900 dark:text-gray-100',
     danger: value > 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-gray-100',
   };
   return (
@@ -51,7 +50,7 @@ function StatTile({ label, value, tone = 'default', onClick }) {
       disabled={!onClick}
       className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-5 text-left hover:shadow-md transition-shadow disabled:cursor-default"
     >
-      <p className="text-xs text-gray-400 dark:text-gray-400 uppercase tracking-wider">{label}</p>
+      <p className="text-xs text-fg-subtle uppercase tracking-wider">{label}</p>
       <p className={`text-3xl font-bold mt-1 ${toneClasses[tone]}`}>{value}</p>
     </button>
   );
@@ -130,7 +129,7 @@ export default function Home() {
             <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-5">
               <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-4">Interventions (6 derniers mois)</h2>
               {summary.interventionsByMonth.length === 0 ? (
-                <p className="text-center text-gray-400 dark:text-gray-400 text-sm py-8">Aucune intervention enregistrée</p>
+                <p className="text-center text-fg-subtle text-sm py-8">Aucune intervention enregistrée</p>
               ) : (
                 <div className="flex items-end gap-2 h-32">
                   {summary.interventionsByMonth.map(m => (
@@ -142,7 +141,7 @@ export default function Home() {
                         style={{ height: m.count > 0 ? `${Math.max(4, Math.round((m.count / maxMonthCount) * CHART_BAR_MAX_PX))}px` : 0 }}
                         title={`${m.count} intervention(s)`}
                       />
-                      <span className="text-[10px] text-gray-400 dark:text-gray-400">{m.month.slice(5)}</span>
+                      <span className="text-[10px] text-fg-subtle">{m.month.slice(5)}</span>
                     </div>
                   ))}
                 </div>
@@ -157,7 +156,7 @@ export default function Home() {
           <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Clients récents</h2>
         </div>
         {recentClients.length === 0 ? (
-          <div className="p-8 text-center text-gray-400 dark:text-gray-400">
+          <div className="p-8 text-center text-fg-subtle">
             <p>Aucun client pour le moment.</p>
             <button
               onClick={() => navigate('/clients')}
@@ -181,7 +180,7 @@ export default function Home() {
                     {client.manager && ` · ${client.manager}`}
                   </p>
                 </div>
-                <span className="text-gray-400 dark:text-gray-400">→</span>
+                <span className="text-fg-subtle">→</span>
               </button>
             ))}
           </div>

@@ -3,6 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import { formatDate } from '../lib/dates.mjs';
+import { formatDateTime, formatInstantDate, formatSize } from '../lib/format.mjs';
+import { STATUS_ORDER, STATUS_LABELS, STATUS_META, PRIORITY_ORDER, PRIORITY_LABELS, PRIORITY_META } from '../lib/status.mjs';
 
 // ---- Generic CRUD Modal ----
 function GenericModal({ title, fields, initialData, onClose, onSave }) {
@@ -29,7 +31,7 @@ function GenericModal({ title, fields, initialData, onClose, onSave }) {
       <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
         <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
           <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">{title}</h3>
-          <button onClick={onClose} className="text-gray-400 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">✕</button>
+          <button onClick={onClose} className="text-fg-subtle hover:text-gray-600 dark:hover:text-gray-300">✕</button>
         </div>
         <form onSubmit={handleSubmit} className="flex-1 overflow-auto p-6 space-y-4">
           {error && <p className="text-red-600 dark:text-red-400 text-sm bg-red-50 dark:bg-red-900/20 p-3 rounded-lg">{error}</p>}
@@ -122,7 +124,7 @@ function EquipmentTab({ clientId }) {
             <div>
               <p className="font-medium text-gray-900 dark:text-gray-100">{item.name}</p>
               <p className="text-sm text-gray-500 dark:text-gray-400">{item.type} {item.serial_number && `· S/N: ${item.serial_number}`}</p>
-              {item.next_maintenance && <p className="text-xs text-orange-600 dark:text-orange-400 mt-1">Prochaine maintenance: {formatDate(item.next_maintenance)}{item.maintenance_interval_months && ` · cycle : ${item.maintenance_interval_months} mois`}</p>}
+              {item.next_maintenance && <p className="text-xs text-orange-700 dark:text-orange-400 mt-1">Prochaine maintenance: {formatDate(item.next_maintenance)}{item.maintenance_interval_months && ` · cycle : ${item.maintenance_interval_months} mois`}</p>}
             </div>
             <div className="flex gap-2">
               <button onClick={() => setModal(item)} className="px-3 py-1 text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">Modifier</button>
@@ -130,7 +132,7 @@ function EquipmentTab({ clientId }) {
             </div>
           </div>
         ))}
-        {items.length === 0 && <p className="text-center text-gray-400 dark:text-gray-400 py-8">Aucun équipement</p>}
+        {items.length === 0 && <p className="text-center text-fg-subtle py-8">Aucun équipement</p>}
       </div>
       {modal !== null && (
         <GenericModal
@@ -192,7 +194,7 @@ function ProceduresTab({ clientId }) {
             </div>
           </div>
         ))}
-        {items.length === 0 && <p className="text-center text-gray-400 dark:text-gray-400 py-8">Aucune procédure</p>}
+        {items.length === 0 && <p className="text-center text-fg-subtle py-8">Aucune procédure</p>}
       </div>
       {modal !== null && (
         <GenericModal
@@ -308,11 +310,11 @@ function PasswordsTab({ clientId }) {
                 <ul className="mt-2 text-xs text-gray-600 dark:text-gray-300 space-y-0.5">
                   {history[item.id].length === 0 && <li>Aucun accès enregistré.</li>}
                   {history[item.id].map(h => (
-                    <li key={h.id}>{new Date(h.created_at).toLocaleString('fr-CA')} · {h.user_email || 'Système'} · {({ 'vault.reveal': 'affiché', 'vault.copy': 'copié', 'vault.created': 'créé', 'vault.updated': 'modifié' })[h.action] || h.action}</li>
+                    <li key={h.id}>{formatDateTime(h.created_at)} · {h.user_email || 'Système'} · {({ 'vault.reveal': 'affiché', 'vault.copy': 'copié', 'vault.created': 'créé', 'vault.updated': 'modifié' })[h.action] || h.action}</li>
                   ))}
                 </ul>
               )}
-              {item.url && <a href={item.url} target="_blank" rel="noreferrer" className="text-xs text-blue-500 dark:text-blue-400 hover:underline mt-1 block">{item.url}</a>}
+              {item.url && <a href={item.url} target="_blank" rel="noreferrer" className="text-xs text-blue-700 dark:text-blue-400 hover:underline mt-1 block">{item.url}</a>}
             </div>
             <div className="flex gap-2 shrink-0">
               <button onClick={() => setModal({ ...item, password: '' })} className="px-3 py-1 text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded hover:bg-gray-100 dark:hover:bg-gray-800">Modifier</button>
@@ -320,7 +322,7 @@ function PasswordsTab({ clientId }) {
             </div>
           </div>
         ))}
-        {items.length === 0 && <p className="text-center text-gray-400 dark:text-gray-400 py-8">Aucun mot de passe</p>}
+        {items.length === 0 && <p className="text-center text-fg-subtle py-8">Aucun mot de passe</p>}
       </div>
       {modal !== null && (
         <GenericModal
@@ -373,7 +375,7 @@ function ContactsTab({ clientId }) {
                 {item.role && <p className="text-sm text-blue-600 dark:text-blue-400">{item.role}</p>}
                 {item.phone && <p className="text-sm text-gray-500 dark:text-gray-400">📞 {item.phone}</p>}
                 {item.email && <p className="text-sm text-gray-500 dark:text-gray-400">✉️ {item.email}</p>}
-                {item.notes && <p className="text-xs text-gray-400 dark:text-gray-400 mt-1">{item.notes}</p>}
+                {item.notes && <p className="text-xs text-fg-subtle mt-1">{item.notes}</p>}
               </div>
               <div className="flex flex-col gap-1">
                 <button onClick={() => setModal(item)} className="px-3 py-1 text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded hover:bg-gray-100 dark:hover:bg-gray-800">Modifier</button>
@@ -382,7 +384,7 @@ function ContactsTab({ clientId }) {
             </div>
           </div>
         ))}
-        {items.length === 0 && <p className="text-center text-gray-400 dark:text-gray-400 py-8 col-span-2">Aucun contact</p>}
+        {items.length === 0 && <p className="text-center text-fg-subtle py-8 col-span-2">Aucun contact</p>}
       </div>
       {modal !== null && (
         <GenericModal
@@ -437,7 +439,7 @@ function EpiTab({ clientId }) {
                 {item.location && ` · ${item.location}`}
               </p>
               {item.expiry_date && (
-                <p className="text-xs text-orange-600 dark:text-orange-400 mt-1">
+                <p className="text-xs text-orange-700 dark:text-orange-400 mt-1">
                   Expiration: {formatDate(item.expiry_date)}
                 </p>
               )}
@@ -448,7 +450,7 @@ function EpiTab({ clientId }) {
             </div>
           </div>
         ))}
-        {items.length === 0 && <p className="text-center text-gray-400 dark:text-gray-400 py-8">Aucun EPI</p>}
+        {items.length === 0 && <p className="text-center text-fg-subtle py-8">Aucun EPI</p>}
       </div>
       {modal !== null && (
         <GenericModal
@@ -509,8 +511,8 @@ function LogbookTab({ clientId }) {
                   </span>
                 </div>
                 {item.content && <p className="text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap">{item.content}</p>}
-                <p className="text-xs text-gray-400 dark:text-gray-400 mt-2">
-                  {new Date(item.entry_date).toLocaleString('fr-FR')}
+                <p className="text-xs text-fg-subtle mt-2">
+                  {formatDateTime(item.entry_date)}
                   {item.user_name && ` · par ${item.user_name}`}
                 </p>
               </div>
@@ -521,7 +523,7 @@ function LogbookTab({ clientId }) {
             </div>
           </div>
         ))}
-        {items.length === 0 && <p className="text-center text-gray-400 dark:text-gray-400 py-8">Aucune entrée</p>}
+        {items.length === 0 && <p className="text-center text-fg-subtle py-8">Aucune entrée</p>}
       </div>
       {modal !== null && (
         <GenericModal
@@ -541,21 +543,10 @@ function LogbookTab({ clientId }) {
 }
 
 // ---- Work Orders Tab ----
-const WO_STATUS_LABELS = { open: 'Ouvert', assigned: 'Assigné', in_progress: 'En cours', done: 'Terminé', cancelled: 'Annulé' };
-const WO_STATUS_COLORS = {
-  open: 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200',
-  assigned: 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300',
-  in_progress: 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300',
-  done: 'bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300',
-  cancelled: 'bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300',
-};
-const WO_PRIORITY_LABELS = { low: 'Basse', medium: 'Moyenne', high: 'Haute', urgent: 'Urgente' };
-const WO_PRIORITY_COLORS = {
-  low: 'text-gray-500 dark:text-gray-400',
-  medium: 'text-blue-600 dark:text-blue-400',
-  high: 'text-orange-600 dark:text-orange-400',
-  urgent: 'text-red-600 dark:text-red-400 font-semibold',
-};
+const WO_STATUS_LABELS = STATUS_LABELS;
+const WO_STATUS_COLORS = Object.fromEntries(STATUS_ORDER.map((st) => [st, STATUS_META[st].badge.replace(/ border-\S+/, '')]));
+const WO_PRIORITY_LABELS = PRIORITY_LABELS;
+const WO_PRIORITY_COLORS = Object.fromEntries(PRIORITY_ORDER.map((p) => [p, PRIORITY_META[p].text]));
 
 function WorkOrdersTab({ clientId }) {
   const [items, setItems] = useState([]);
@@ -607,10 +598,10 @@ function WorkOrdersTab({ clientId }) {
                   <p className="font-medium text-gray-900 dark:text-gray-100">{item.title}</p>
                   <span className={`px-2 py-0.5 rounded-full text-xs ${WO_STATUS_COLORS[item.status]}`}>{WO_STATUS_LABELS[item.status]}</span>
                   <span className={`text-xs ${WO_PRIORITY_COLORS[item.priority]}`}>{WO_PRIORITY_LABELS[item.priority]}</span>
-                  {item.auto_generated && <span className="text-xs text-gray-400 dark:text-gray-400">· auto</span>}
+                  {item.auto_generated && <span className="text-xs text-fg-subtle">· auto</span>}
                 </div>
                 {item.description && <p className="text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap">{item.description}</p>}
-                <p className="text-xs text-gray-400 dark:text-gray-400 mt-2">
+                <p className="text-xs text-fg-subtle mt-2">
                   {item.equipment_name && `${item.equipment_name} · `}
                   {item.assigned_to_name ? `Assigné à ${item.assigned_to_name}` : 'Non assigné'}
                   {item.due_date && ` · Échéance ${formatDate(item.due_date)}`}
@@ -623,7 +614,7 @@ function WorkOrdersTab({ clientId }) {
             </div>
           </div>
         ))}
-        {items.length === 0 && <p className="text-center text-gray-400 dark:text-gray-400 py-8">Aucun bon de service</p>}
+        {items.length === 0 && <p className="text-center text-fg-subtle py-8">Aucun bon de service</p>}
       </div>
       {modal !== null && (
         <GenericModal
@@ -683,12 +674,6 @@ function DocumentsTab({ clientId }) {
     }
   };
 
-  const formatSize = (bytes) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  };
-
   const handleOpen = async (item) => {
     try {
       const res = await axios.get(`/api/clients/${clientId}/documents/${item.id}/download`, { responseType: 'blob' });
@@ -728,7 +713,7 @@ function DocumentsTab({ clientId }) {
               <div>
                 <p className="font-medium text-gray-900 dark:text-gray-100 text-sm">{item.original_name}</p>
                 <p className="text-xs text-gray-500 dark:text-gray-400">
-                  {formatSize(item.size)} · {new Date(item.created_at).toLocaleDateString('fr-FR')}
+                  {formatSize(item.size)} · {formatInstantDate(item.created_at)}
                   {item.uploaded_by_name && ` · ${item.uploaded_by_name}`}
                 </p>
               </div>
@@ -754,7 +739,7 @@ function DocumentsTab({ clientId }) {
             </div>
           </div>
         ))}
-        {items.length === 0 && <p className="text-center text-gray-400 dark:text-gray-400 py-8">Aucun document</p>}
+        {items.length === 0 && <p className="text-center text-fg-subtle py-8">Aucun document</p>}
       </div>
     </div>
   );
@@ -929,7 +914,7 @@ function IntegrationsTab({ clientId }) {
           <p className="text-sm text-gray-500 dark:text-gray-400">
             ID client Acumatica : <span className="font-mono">{link.remote_id}</span>
             <br />
-            Dernière synchro : {new Date(link.last_synced_at).toLocaleString('fr-FR')}
+            Dernière synchro : {formatDateTime(link.last_synced_at)}
           </p>
         ) : (
           <p className="text-sm text-gray-500 dark:text-gray-400">Ce client n'a pas encore été synchronisé avec Acumatica.</p>
@@ -980,7 +965,7 @@ export default function ClientDetail() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <p className="text-gray-400 dark:text-gray-400">Chargement...</p>
+        <p className="text-fg-subtle">Chargement...</p>
       </div>
     );
   }
@@ -1003,7 +988,7 @@ export default function ClientDetail() {
   return (
     <div className="max-w-6xl mx-auto">
       <div className="flex items-center gap-2 mb-6 min-w-0">
-        <button onClick={() => navigate('/clients')} className="text-gray-400 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0 text-sm">
+        <button onClick={() => navigate('/clients')} className="text-fg-subtle hover:text-gray-600 dark:hover:text-gray-300 shrink-0 text-sm">
           ← Clients
         </button>
         <span className="text-gray-300 shrink-0">/</span>
@@ -1015,31 +1000,31 @@ export default function ClientDetail() {
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4 flex-1">
             {client.contract_number && (
               <div>
-                <p className="text-xs text-gray-400 dark:text-gray-400 uppercase tracking-wider">N° Contrat</p>
+                <p className="text-xs text-fg-subtle uppercase tracking-wider">N° Contrat</p>
                 <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{client.contract_number}</p>
               </div>
             )}
             {client.manager && (
               <div>
-                <p className="text-xs text-gray-400 dark:text-gray-400 uppercase tracking-wider">Responsable</p>
+                <p className="text-xs text-fg-subtle uppercase tracking-wider">Responsable</p>
                 <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{client.manager}</p>
               </div>
             )}
             {client.phone && (
               <div>
-                <p className="text-xs text-gray-400 dark:text-gray-400 uppercase tracking-wider">Téléphone</p>
+                <p className="text-xs text-fg-subtle uppercase tracking-wider">Téléphone</p>
                 <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{client.phone}</p>
               </div>
             )}
             {client.email && (
               <div>
-                <p className="text-xs text-gray-400 dark:text-gray-400 uppercase tracking-wider">Email</p>
+                <p className="text-xs text-fg-subtle uppercase tracking-wider">Email</p>
                 <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{client.email}</p>
               </div>
             )}
             {client.address && (
               <div className="col-span-2">
-                <p className="text-xs text-gray-400 dark:text-gray-400 uppercase tracking-wider">Adresse</p>
+                <p className="text-xs text-fg-subtle uppercase tracking-wider">Adresse</p>
                 <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{client.address}</p>
               </div>
             )}
@@ -1053,7 +1038,7 @@ export default function ClientDetail() {
         </div>
         {client.notes && (
           <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
-            <p className="text-xs text-gray-400 dark:text-gray-400 uppercase tracking-wider mb-1">Notes</p>
+            <p className="text-xs text-fg-subtle uppercase tracking-wider mb-1">Notes</p>
             <p className="text-sm text-gray-600 dark:text-gray-300">{client.notes}</p>
           </div>
         )}
