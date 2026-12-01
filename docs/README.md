@@ -53,7 +53,7 @@
 ## En bref
 
 - **Application web** (React) servie par nginx, **API** Node.js/Express, base **PostgreSQL**. Une nouvelle installation tient dans **un seul conteneur** Docker (application, API, planificateur et base de données) et un seul volume de données.
-- **Utilisable sur téléphone** : la barre latérale devient un menu, les pages s'adaptent à l'écran, et la page [Ma journée](ma-journee.md) est pensée pour le terrain.
+- **Utilisable sur téléphone** : une barre de navigation en bas de l’écran remplace la barre latérale, les pages s'adaptent à l'écran, et la page [Ma journée](ma-journee.md) est pensée pour le terrain.
 - **Les mots de passe des clients sont chiffrés** dans la base et masqués à l'écran tant que vous ne cliquez pas sur « Afficher » ; chaque accès est inscrit au [journal d'audit](journal-d-audit.md).
 - **Un seul fichier de configuration** : `.env`. Les données vivent dans le volume Docker de l'installation, à sauvegarder (voir la [FAQ](FAQ.md)).
 
