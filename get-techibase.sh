@@ -9,6 +9,8 @@
 # Options (après « bash -s -- ») ou variables d'environnement :
 #   --version X.Y.Z   TECHIBASE_VERSION   version à installer (défaut : la plus récente)
 #   --dir DOSSIER     TECHIBASE_DIR       dossier d'installation (défaut : ./techibase)
+#   --single | --multi | --with-updater   transmis tels quels à install.sh
+#                     (un conteneur / quatre conteneurs / mises à jour en un clic)
 #
 #   curl -fsSL .../get-techibase.sh | bash -s -- --version 0.0.9 --dir /opt/techibase
 #
@@ -24,7 +26,8 @@ REPO="${TECHIBASE_REPO:-Installation-04/Techbase}"
 API_URL="${TECHIBASE_API_URL:-https://api.github.com/repos/${REPO}}"
 DOWNLOAD_URL="${TECHIBASE_DOWNLOAD_URL:-https://github.com/${REPO}/releases/download}"
 
-# Fichiers du paquet que ce script (re)déploie. Le .env n'en fait jamais partie.
+# Fichiers que le paquet doit au minimum contenir (les plus anciens paquets n'avaient
+# que ceux-là ; les récents en ont davantage, tous déployés). Le .env n'en fait jamais partie.
 MANAGED_FILES=(
   docker-compose.yml docker-compose.release.yml docker-compose.https.yml Caddyfile
   install.sh .env.example backend/db/init.sql scripts/docker-smoke.sh
@@ -44,6 +47,7 @@ Installe ou met à jour TechIBase à partir d'une release GitHub.
 Options (après « bash -s -- ») ou variables d'environnement :
   --version X.Y.Z   TECHIBASE_VERSION   version à installer (défaut : la plus récente)
   --dir DOSSIER     TECHIBASE_DIR       dossier d'installation (défaut : ./techibase)
+  --single | --multi | --with-updater   transmis à install.sh (voir ./install.sh --help)
 TEXT
 }
 
@@ -67,11 +71,13 @@ latest_version() {
 
 main() {
   local version="${TECHIBASE_VERSION:-}" dir="${TECHIBASE_DIR:-techibase}"
+  local install_args=()
 
   while [ $# -gt 0 ]; do
     case "$1" in
       --version) [ $# -ge 2 ] || fail "--version demande une valeur"; version="$2"; shift 2 ;;
       --dir) [ $# -ge 2 ] || fail "--dir demande une valeur"; dir="$2"; shift 2 ;;
+      --single|--multi|--with-updater) install_args+=("$1"); shift ;;
       -h|--help) usage; exit 0 ;;
       *) fail "option inconnue : $1 (voir --help)" ;;
     esac
@@ -118,10 +124,10 @@ main() {
   # 4. Déploiement dans le dossier d'installation
   local upgrade=false
   [ -f "${dir}/.env" ] && upgrade=true
-  mkdir -p "${dir}/backend/db" "${dir}/scripts"
-  for file in "${MANAGED_FILES[@]}"; do
-    cp "${tmp}/bundle/${file}" "${dir}/${file}"
-  done
+  # Tout le contenu du paquet est déployé (fichiers Compose du mode « un seul conteneur »
+  # et de l'updater compris, selon la version), sauf le .env, qui n'en fait jamais partie.
+  mkdir -p "${dir}"
+  cp -R "${tmp}/bundle/." "${dir}/"
   chmod +x "${dir}/install.sh" "${dir}/scripts/docker-smoke.sh"
 
   if [ "$upgrade" = true ]; then
@@ -134,7 +140,7 @@ main() {
 
   # 5. Démarrage : install.sh crée le .env (nouvelle installation) et lance les conteneurs
   cd "$dir"
-  if ! ./install.sh; then
+  if ! ./install.sh "${install_args[@]+"${install_args[@]}"}"; then
     echo "" >&2
     echo "L'installation a échoué. Si Docker indique « denied » ou « unauthorized » en téléchargeant" >&2
     echo "les images, elles ne sont peut-être pas encore publiques : « docker login ghcr.io » avec un" >&2

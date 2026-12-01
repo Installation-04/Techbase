@@ -15,6 +15,12 @@ const MANAGED = [
   'install.sh', '.env.example', 'backend/db/init.sql', 'scripts/docker-smoke.sh',
 ];
 
+// Present in the real bundle since 0.0.11 (single container) and 0.0.12 (updater).
+const EXTRA = [
+  'docker-compose.single.yml', 'docker-compose.single.release.yml', 'docker-compose.single.https.yml',
+  'Caddyfile.single', 'docker-compose.updater.yml',
+];
+
 const tools = ['bash', 'curl', 'tar'].every(t => spawnSync('sh', ['-c', `command -v ${t}`]).status === 0);
 const skip = tools ? {} : { skip: 'bash, curl and tar are required' };
 
@@ -29,7 +35,7 @@ const bundles = {}; // version -> tar.gz Buffer
 function makeBundle(version) {
   const work = fs.mkdtempSync(path.join(root, 'bundle-'));
   const top = path.join(work, `techibase-v${version}-docker`);
-  for (const file of MANAGED) {
+  for (const file of [...MANAGED, ...EXTRA]) {
     fs.mkdirSync(path.dirname(path.join(top, file)), { recursive: true });
     fs.writeFileSync(path.join(top, file), `# ${file} from ${version}\n`);
   }
@@ -40,6 +46,7 @@ function makeBundle(version) {
     '[ -n "$FAKE_INSTALL_FAILS" ] && exit 1',
     '[ -f .env ] || cp .env.example .env',
     'echo "install.sh ran with $(grep ^TECHIBASE_VERSION= .env)" > install.log',
+    'echo "$*" > install.args',
     '',
   ].join('\n'));
   fs.chmodSync(path.join(top, 'install.sh'), 0o755);
@@ -109,11 +116,20 @@ test('installs the newest release when no version is given', skip, async () => {
   const { code, out, target } = await run([]);
   assert.equal(code, 0, out);
   assert.match(out, /Version la plus récente : 1\.2\.4/);
-  for (const file of MANAGED) assert.ok(fs.existsSync(path.join(target, file)), file);
+  for (const file of [...MANAGED, ...EXTRA]) assert.ok(fs.existsSync(path.join(target, file)), file);
   assert.match(read(target, 'docker-compose.yml'), /from 1\.2\.4/);
+  // The default mode of install.sh is the single container: its compose files must be there.
+  assert.match(read(target, 'docker-compose.single.yml'), /from 1\.2\.4/);
+  assert.equal(read(target, 'install.args').trim(), '', 'no option is invented');
   assert.match(read(target, '.env'), /TECHIBASE_VERSION=1\.2\.4/);
   assert.match(read(target, 'install.log'), /TECHIBASE_VERSION=1\.2\.4/);
   assert.ok(fs.statSync(path.join(target, 'install.sh')).mode & 0o100, 'install.sh is executable');
+});
+
+test('--single, --multi and --with-updater are passed on to install.sh', skip, async () => {
+  const { code, out, target } = await run(['--with-updater', '--multi']);
+  assert.equal(code, 0, out);
+  assert.equal(read(target, 'install.args').trim(), '--with-updater --multi');
 });
 
 test('--version (with or without a leading v) and --dir are honoured', skip, async () => {

@@ -4,6 +4,7 @@ Toutes les versions notables de TechIBase sont documentées ici. Le projet est e
 
 ## [Non publié]
 
+- **Correctif important : l'installation en une ligne** (`get-techibase.sh`) **échouait depuis la 0.0.11** (« compose file docker-compose.single.yml is invalid ») : le script ne déployait que les fichiers Compose du mode quatre conteneurs, alors que `install.sh` choisit par défaut le mode « un seul conteneur ». Il déploie maintenant tout le contenu du paquet et transmet `--single`, `--multi` et `--with-updater` à `install.sh`. Les versions 0.0.11 à 0.0.17 s'installent correctement avec ce script corrigé (il est lu depuis `main`, rien à refaire côté release). Essai complet vérifié : installation de la 0.0.15 avec les mises à jour en un clic, mise à jour vers la 0.0.17, puis retour en arrière, avec conservation du compte, des données et de la sauvegarde.
 ## [0.0.17] - COMPANY_NAME sous Docker
 
 - Correctif : `COMPANY_NAME` (nom de la société dans l'en-tête des PDF des rapports d'intervention) est maintenant transmis par les fichiers Compose et documenté dans `.env.example`; il n'était lu que hors Docker.
