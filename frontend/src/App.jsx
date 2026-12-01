@@ -13,6 +13,7 @@ const WorkOrders = lazy(() => import('./pages/WorkOrders'));
 const Procedures = lazy(() => import('./pages/Procedures'));
 const Admin = lazy(() => import('./pages/Admin'));
 const Journee = lazy(() => import('./pages/Journee'));
+const UiKit = lazy(() => import('./pages/UiKit'));
 
 // On a phone, a technician lands on "Ma journée" once per browser session;
 // "Accueil" stays reachable from the menu afterwards (Journee sets the flag on mount).
@@ -99,6 +100,17 @@ export default function App() {
           <ProtectedRoute adminOnly>
             <Layout>
               <Admin />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      {/* Design-system reference for developers: administrators only, not in the menu. */}
+      <Route
+        path="/ui-kit"
+        element={
+          <ProtectedRoute adminOnly>
+            <Layout>
+              <UiKit />
             </Layout>
           </ProtectedRoute>
         }

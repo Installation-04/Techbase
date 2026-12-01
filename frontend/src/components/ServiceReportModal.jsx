@@ -133,7 +133,7 @@ export default function ServiceReportModal({ workOrder, onClose }) {
             <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Rapport d'intervention</h3>
             <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{workOrder.title} · {workOrder.client_name}</p>
           </div>
-          <button onClick={onClose} aria-label="Fermer" className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-2">✕</button>
+          <button onClick={onClose} aria-label="Fermer" className="text-fg-subtle hover:text-gray-600 dark:hover:text-gray-300 p-2">✕</button>
         </div>
 
         <div className="flex-1 overflow-auto p-4 sm:p-6 space-y-4">
@@ -171,7 +171,7 @@ export default function ServiceReportModal({ workOrder, onClose }) {
               </p>
             )}
             <SignaturePad ref={pad} onChange={setPadEmpty} />
-            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Faites signer le client avec le doigt ou la souris.</p>
+            <p className="text-xs text-fg-subtle mt-1">Faites signer le client avec le doigt ou la souris.</p>
             <div className="mt-3">
               <label htmlFor="sr-signer_name" className={labelCls}>Nom du signataire</label>
               <input id="sr-signer_name" value={form.signer_name} onChange={set('signer_name')} maxLength={255} className={inputCls} />

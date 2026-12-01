@@ -71,7 +71,7 @@ export default function Sidebar({ onClose }) {
         {user?.role === 'admin' && (
           <>
             <div className="pt-4 pb-2">
-              <p className="text-gray-500 text-xs uppercase tracking-wider px-4">Gestion</p>
+              <p className="text-gray-400 text-xs uppercase tracking-wider px-4">Gestion</p>
             </div>
             {adminItems.map((item) => (
               <NavLink
@@ -96,7 +96,7 @@ export default function Sidebar({ onClose }) {
 
       <div className="p-4 border-t border-gray-700">
         <div className="px-4 py-2 mb-1">
-          <p className="text-xs text-gray-500 truncate">{user?.email}</p>
+          <p className="text-xs text-gray-400 truncate">{user?.email}</p>
           <span className={`text-xs px-2 py-0.5 rounded-full ${user?.role === 'admin' ? 'bg-purple-900 text-purple-300' : 'bg-gray-700 text-gray-400'}`}>
             {user?.role === 'admin' ? 'Administrateur' : 'Utilisateur'}
           </span>
@@ -108,7 +108,7 @@ export default function Sidebar({ onClose }) {
           <span>🚪</span>
           <span>Déconnexion</span>
         </button>
-        <p className="text-center text-[10px] text-gray-600 mt-3">
+        <p className="text-center text-xs text-gray-400 mt-3">
           v{__APP_VERSION__} · bêta
         </p>
       </div>
