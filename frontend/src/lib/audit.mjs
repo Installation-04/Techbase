@@ -1,4 +1,5 @@
 // Helpers for the audit-log screen (Admin → Journal d'audit).
+import { formatDateTime } from './format.mjs';
 
 export const ACTION_LABELS = {
   'login.success': 'Connexion réussie',
@@ -78,8 +79,7 @@ export function formatDetail(detail) {
     .join(' · ');
 }
 
-export function formatWhen(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('fr-CA', { dateStyle: 'short', timeStyle: 'medium' });
+// Same notation as the rest of the app (« 01/12/2026 11 h 59 »), in the viewer's time zone.
+export function formatWhen(iso, options) {
+  return formatDateTime(iso, options);
 }

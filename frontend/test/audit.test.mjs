@@ -1,5 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { formatWhen as formatWhenForTest } from '../src/lib/audit.mjs';
+
+test('formatWhen uses the app-wide date-time notation in the requested zone', () => {
+  assert.equal(formatWhenForTest('2026-12-01T16:59:12Z', { timeZone: 'America/Toronto' }), '01/12/2026 11 h 59');
+  assert.equal(formatWhenForTest('pas une date'), 'pas une date');
+});
 import { actionLabel, actionTone, auditQuery, formatDetail, ACTION_GROUPS, ACTION_LABELS } from '../src/lib/audit.mjs';
 
 test('actions have French labels, unknown ones are shown as-is', () => {
