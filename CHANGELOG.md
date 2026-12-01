@@ -4,6 +4,8 @@ Toutes les versions notables de TechIBase sont documentées ici. Le projet est e
 
 ## [Non publié]
 
+## [0.0.18] - Installation en une ligne réparée et licence AGPL-3.0
+
 - **Licence : AGPL-3.0.** Le dépôt est maintenant publié sous la licence GNU Affero General Public License v3.0 (fichier `LICENSE`, champ `license` des `package.json`, badge et section « Licence » des README). Qui héberge une version modifiée pour d'autres doit en publier le code source.
 - **Correctif important : l'installation en une ligne** (`get-techibase.sh`) **échouait depuis la 0.0.11** (« compose file docker-compose.single.yml is invalid ») : le script ne déployait que les fichiers Compose du mode quatre conteneurs, alors que `install.sh` choisit par défaut le mode « un seul conteneur ». Il déploie maintenant tout le contenu du paquet et transmet `--single`, `--multi` et `--with-updater` à `install.sh`. Les versions 0.0.11 à 0.0.17 s'installent correctement avec ce script corrigé (il est lu depuis `main`, rien à refaire côté release). Essai complet vérifié : installation de la 0.0.15 avec les mises à jour en un clic, mise à jour vers la 0.0.17, puis retour en arrière, avec conservation du compte, des données et de la sauvegarde.
 ## [0.0.17] - COMPANY_NAME sous Docker
