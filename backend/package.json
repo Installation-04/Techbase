@@ -1,6 +1,7 @@
 {
   "name": "techbase-backend",
   "version": "0.0.17",
+  "license": "AGPL-3.0-only",
   "main": "src/index.js",
   "dependencies": {
     "@netlify/blobs": "^8.1.0",
