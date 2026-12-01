@@ -3,10 +3,13 @@ import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { formatDate } from '../lib/dates.mjs';
 import { formatDayLine } from '../lib/format.mjs';
-import { STATUS_ORDER, STATUS_LABELS, STATUS_META, PRIORITY_ORDER, PRIORITY_LABELS, PRIORITY_META } from '../lib/status.mjs';
-
-const STATUS_BADGE = Object.fromEntries(STATUS_ORDER.map((st) => [st, STATUS_META[st].badge.replace(/ border-\S+/, '')]));
-const PRIORITY_COLORS = Object.fromEntries(PRIORITY_ORDER.map((p) => [p, PRIORITY_META[p].text]));
+import { formatClock } from '../lib/clock.mjs';
+import { errorMessage } from '../lib/errors.mjs';
+import { statusLabel } from '../lib/status.mjs';
+import { Button, Icon, StatusBadge, PriorityBadge, Skeleton, EmptyState, Textarea, FormField, useToast, cx } from '../components/ui';
+import ServiceReportModal from '../components/ServiceReportModal';
+import PhotoAction from '../components/PhotoAction';
+import { useOnline, useMinuteClock, usePullToRefresh } from '../hooks/useFieldHooks';
 
 // The technician's calendar day, not the server's: "YYYY-MM-DD" from the local clock.
 function localDate() {
@@ -18,27 +21,47 @@ function localDate() {
 const mapsUrl = (address) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 // Digits only (a leading + is kept); null when nothing dialable, e.g. "n/a".
 const telHref = (phone) => {
-  const digits = phone.replace(/[^\d]/g, '');
+  const digits = String(phone || '').replace(/[^\d]/g, '');
   return digits ? `tel:${phone.trim().startsWith('+') ? '+' : ''}${digits}` : null;
 };
 const timeZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
 
-const TOUCH = 'min-h-[44px] inline-flex items-center justify-center rounded-lg text-sm font-medium px-4 transition-colors';
-const NEUTRAL_BTN = `${TOUCH} bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700`;
+// Square-ish quick action: icon over a short label, 44 px minimum on both axes.
+const QUICK = 'flex-col !gap-0.5 !px-1 text-xs';
 
-function WorkOrderCard({ wo, onChanged, onError }) {
+function QuickLink({ href, icon, label, ariaLabel, external }) {
+  if (!href) {
+    return <Button variant="secondary" icon={icon} className={QUICK} disabled aria-label={ariaLabel}>{label}</Button>;
+  }
+  return (
+    <Button
+      as="a" href={href} variant="secondary" icon={icon} className={QUICK} aria-label={ariaLabel}
+      {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+    >
+      {label}
+    </Button>
+  );
+}
+
+function WorkOrderCard({ wo, onChanged, onReport }) {
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState('');
-  const [noteSaved, setNoteSaved] = useState(false);
 
-  const transition = async (status) => {
+  // Change the status; `undoTo` is the status to go back to with the toast's « Annuler ».
+  const transition = async (status, { undoTo, message } = {}) => {
     setBusy(true);
     try {
       await axios.post(`/api/work-orders/${wo.id}/status`, { status });
       await onChanged();
+      toast.success(message, undoTo ? {
+        action: { label: 'Annuler', onClick: () => transition(undoTo, { message: `Retour à « ${statusLabel(undoTo)} »` }) },
+        duration: 8000,
+      } : undefined);
     } catch (err) {
-      onError(err.response?.data?.error || 'Impossible de changer le statut');
+      toast.error(errorMessage(err, 'Impossible de changer le statut'));
+      onChanged();
     } finally {
       setBusy(false);
     }
@@ -56,154 +79,129 @@ function WorkOrderCard({ wo, onChanged, onError }) {
       });
       setNote('');
       setNoteOpen(false);
-      setNoteSaved(true);
-      setTimeout(() => setNoteSaved(false), 3000);
+      toast.success('Note ajoutée au journal du client');
     } catch (err) {
-      onError(err.response?.data?.error || "Impossible d'enregistrer la note");
+      toast.error(errorMessage(err, "Impossible d'enregistrer la note"));
     } finally {
       setBusy(false);
     }
   };
 
   const done = wo.status === 'done';
-  const link = 'text-blue-700 dark:text-blue-400 underline underline-offset-2';
+  const tel = wo.client_phone ? telHref(wo.client_phone) : null;
 
   return (
     <li
-      className={`bg-white dark:bg-gray-900 rounded-xl shadow-sm border p-4 ${
-        wo.status === 'in_progress' ? 'border-amber-300 dark:border-amber-700' : 'border-gray-100 dark:border-gray-800'
-      } ${done ? 'opacity-80' : ''}`}
+      aria-label={wo.title}
+      className={cx(
+        'rounded-card border bg-surface-raised p-4 shadow-raised',
+        wo.status === 'in_progress' ? 'border-status-in_progress-border' : 'border-line',
+        done && 'opacity-90',
+      )}
     >
-      <div className="flex flex-wrap items-center gap-2 mb-2">
-        <span className={`text-xs px-2 py-1 rounded-full font-medium ${STATUS_BADGE[wo.status] || STATUS_BADGE.open}`}>
-          {STATUS_LABELS[wo.status] || wo.status}
-        </span>
-        {wo.overdue && (
-          <span className="text-xs px-2 py-1 rounded-full font-medium bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300">
-            En retard · {formatDate(wo.due_date)}
-          </span>
-        )}
-        <span className={`text-xs ml-auto ${PRIORITY_COLORS[wo.priority]}`}>{PRIORITY_LABELS[wo.priority]}</span>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <StatusBadge status={wo.status} dueDate={wo.due_date} />
+        {wo.overdue && wo.due_date && <span className="text-sm text-danger-fg">depuis le {formatDate(wo.due_date)}</span>}
+        <PriorityBadge priority={wo.priority} variant="text" className="ml-auto" />
       </div>
 
-      <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100 break-words">{wo.title}</h2>
-      <p className="text-sm text-gray-700 dark:text-gray-300 mt-0.5 break-words">
+      <h2 className="break-words text-base font-semibold text-fg">{wo.title}</h2>
+      <p className="mt-0.5 break-words text-sm text-fg">
         {wo.client_name}
-        {wo.equipment_name && <span className="text-gray-500 dark:text-gray-400"> · {wo.equipment_name}</span>}
+        {wo.equipment_name && <span className="text-fg-muted"> · {wo.equipment_name}</span>}
       </p>
-      {wo.description && (
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 line-clamp-3 break-words">{wo.description}</p>
-      )}
+      {wo.client_address && <p className="mt-1 break-words text-sm text-fg-muted">{wo.client_address}</p>}
+      {wo.description && <p className="mt-1 line-clamp-3 break-words text-sm text-fg-muted">{wo.description}</p>}
 
-      {(wo.client_address || wo.client_phone) && (
-        <div className="mt-2 flex flex-col">
-          {wo.client_address && (
-            <a
-              href={mapsUrl(wo.client_address)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`min-h-[44px] flex items-center gap-2 text-sm ${link}`}
-            >
-              <span aria-hidden="true">📍</span>
-              <span className="break-words min-w-0">{wo.client_address}</span>
-            </a>
-          )}
-          {wo.client_phone && (telHref(wo.client_phone)
-            ? <a href={telHref(wo.client_phone)} className={`min-h-[44px] flex items-center gap-2 text-sm ${link}`}>
-              <span aria-hidden="true">📞</span>
-              <span>{wo.client_phone}</span>
-            </a>
-            : <p className="min-h-[44px] flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-              <span aria-hidden="true">📞</span><span>{wo.client_phone}</span>
-            </p>)}
-        </div>
-      )}
+      <div className="mt-3 grid grid-cols-4 gap-2">
+        <QuickLink href={tel} icon="phone" label="Appeler" ariaLabel={tel ? `Appeler ${wo.client_name} au ${wo.client_phone}` : 'Appeler : aucun numéro de téléphone'} />
+        <QuickLink href={wo.client_address ? mapsUrl(wo.client_address) : null} icon="navigation" label="Naviguer" external ariaLabel={wo.client_address ? `Naviguer vers ${wo.client_address}` : 'Naviguer : aucune adresse'} />
+        <PhotoAction workOrder={wo} className={QUICK} />
+        <Button variant="secondary" icon="pencil" className={QUICK} onClick={() => setNoteOpen((v) => !v)} aria-expanded={noteOpen} aria-label={`Ajouter une note pour « ${wo.title} »`}>Note</Button>
+      </div>
 
       {noteOpen && (
-        <form onSubmit={saveNote} className="mt-2 space-y-2">
-          <label className="sr-only" htmlFor={`note-${wo.id}`}>Note</label>
-          <textarea
-            id={`note-${wo.id}`}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={3}
-            autoFocus
-            placeholder="Note pour le journal du client…"
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-base"
-          />
+        <form onSubmit={saveNote} className="mt-3 space-y-2">
+          <FormField label="Note pour le journal du client" hideLabel>
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} autoFocus placeholder="Note pour le journal du client…" />
+          </FormField>
           <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={busy || !note.trim()}
-              className={`${TOUCH} flex-1 bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50`}
-            >
-              Enregistrer la note
-            </button>
-            <button type="button" onClick={() => setNoteOpen(false)} className={NEUTRAL_BTN}>
-              Annuler
-            </button>
+            <Button type="submit" loading={busy} disabled={!note.trim()} className="flex-1">Enregistrer la note</Button>
+            <Button variant="secondary" onClick={() => setNoteOpen(false)}>Annuler</Button>
           </div>
         </form>
-      )}
-      {noteSaved && (
-        <p role="status" className="mt-2 text-sm text-green-700 dark:text-green-400">Note ajoutée au journal ✓</p>
       )}
 
       <div className="mt-3 flex flex-wrap gap-2">
         {(wo.status === 'open' || wo.status === 'assigned') && (
-          <button
-            onClick={() => transition('in_progress')}
-            disabled={busy}
-            className={`${TOUCH} flex-1 min-w-[8rem] bg-amber-700 text-white hover:bg-amber-800 disabled:opacity-50`}
+          <Button
+            size="lg" icon="play" loading={busy} className="min-w-[8rem] flex-1"
+            onClick={() => transition('in_progress', { undoTo: wo.status, message: 'Intervention démarrée' })}
           >
-            ▶ Démarrer
-          </button>
+            Démarrer
+          </Button>
         )}
         {wo.status === 'in_progress' && (
-          <button
-            onClick={() => transition('done')}
-            disabled={busy}
-            className={`${TOUCH} flex-1 min-w-[8rem] bg-green-700 text-white hover:bg-green-800 disabled:opacity-50`}
+          <Button
+            size="lg" icon="check" loading={busy} className="min-w-[8rem] flex-1"
+            onClick={() => transition('done', { undoTo: 'in_progress', message: 'Intervention terminée' })}
           >
-            ✓ Terminer
-          </button>
+            Terminer
+          </Button>
         )}
         {done && (
-          <button onClick={() => transition('in_progress')} disabled={busy} className={`${NEUTRAL_BTN} flex-1 min-w-[8rem] disabled:opacity-50`}>
+          <Button variant="secondary" size="lg" loading={busy} className="min-w-[8rem] flex-1" onClick={() => transition('in_progress', { undoTo: 'done', message: 'Intervention rouverte' })}>
             Rouvrir
-          </button>
+          </Button>
         )}
-        {!noteOpen && (
-          <button onClick={() => setNoteOpen(true)} className={NEUTRAL_BTN}>
-            📝 Note
-          </button>
+        {(wo.status === 'in_progress' || done) && (
+          <Button variant={done ? 'primary' : 'secondary'} size="lg" icon="file-text" className="min-w-[8rem] flex-1" onClick={() => onReport(wo)} aria-label={`Rapport d'intervention pour « ${wo.title} »`}>
+            Rapport
+          </Button>
         )}
-        <Link to={`/clients/${wo.client_id}?tab=workorders`} className={NEUTRAL_BTN}>
-          Détails →
-        </Link>
+        <Button as={Link} to={`/clients/${wo.client_id}?tab=workorders`} variant="ghost" size="lg" iconRight="chevron-right" aria-label={`Détails de « ${wo.title} »`}>
+          Détails
+        </Button>
       </div>
     </li>
   );
 }
 
+function DaySkeleton() {
+  return (
+    <div role="status" className="space-y-3">
+      <span className="sr-only">Chargement de votre journée…</span>
+      {[0, 1, 2].map((i) => <Skeleton key={i} className="h-56 w-full" />)}
+    </div>
+  );
+}
+
 export default function Journee() {
+  const toast = useToast();
+  const online = useOnline();
+  const now = useMinuteClock();
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
-  const [actionError, setActionError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [updatedAt, setUpdatedAt] = useState(null);
+  const [reportFor, setReportFor] = useState(null);
 
   const latest = useRef(0);
 
   const load = useCallback(async () => {
     const mine = ++latest.current;
+    setLoading(true);
     try {
       const res = await axios.get('/api/work-orders/my-day', { params: { date: localDate(), tz: timeZone() }, timeout: 15000 });
       if (mine !== latest.current) return; // a newer refresh already answered
       setData(res.data);
+      setUpdatedAt(new Date());
       setLoadError('');
     } catch (err) {
       if (mine !== latest.current) return;
-      setLoadError(err.response?.data?.error
-        || (err.request ? 'Connexion impossible : vérifiez votre réseau puis actualisez' : 'Impossible de charger votre journée'));
+      setLoadError(errorMessage(err, 'Impossible de charger votre journée'));
+    } finally {
+      if (mine === latest.current) setLoading(false);
     }
   }, []);
 
@@ -215,67 +213,101 @@ export default function Journee() {
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [load]);
+  // Back online: refresh once, without the technician having to think about it.
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (online && !wasOnline.current) { load(); toast.info('Connexion rétablie : journée actualisée'); }
+    wasOnline.current = online;
+  }, [online, load, toast]);
   // Tells the phone landing redirect (App.jsx) that this session already started here.
   useEffect(() => { try { sessionStorage.setItem('journee-landed', '1'); } catch { /* ignore */ } }, []);
 
-  const handleError = (msg) => { setActionError(msg); load(); };
-  const onChanged = async () => { setActionError(''); await load(); };
+  const { pull, refreshing } = usePullToRefresh(load);
 
   const orders = data?.workOrders || [];
-  const todo = orders.filter(w => w.status !== 'done');
-  const finished = orders.filter(w => w.status === 'done');
-  const today = formatDayLine();
+  const todo = orders.filter((w) => w.status !== 'done');
+  const finished = orders.filter((w) => w.status === 'done');
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <div className="mb-4 flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Ma journée</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">{today}</p>
-        </div>
-        <button
-          onClick={load}
-          className={`${TOUCH} bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200`}
-        >
-          ↻ Actualiser
-        </button>
+    <div className="mx-auto max-w-2xl">
+      <div
+        className="flex items-center justify-center overflow-hidden text-sm text-fg-muted transition-[height]"
+        style={{ height: refreshing ? 32 : Math.min(pull, 48) }}
+        aria-hidden={!refreshing && pull === 0}
+      >
+        {(refreshing || pull > 0) && (
+          <span className="inline-flex items-center gap-2">
+            <Icon name="refresh" size={16} className={refreshing ? 'animate-spin' : ''} />
+            {refreshing ? 'Actualisation…' : pull >= 45 ? 'Relâchez pour actualiser' : 'Tirez pour actualiser'}
+          </span>
+        )}
       </div>
 
-      {(loadError || actionError) && (
-        <p role="alert" className="mb-4 text-sm text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/20 p-3 rounded-lg">
-          {loadError || actionError}
+      <header className="mb-4 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-title text-fg">Ma journée</h1>
+          <p className="text-sm text-fg-muted">
+            {formatDayLine(now)} · {formatClock(now)}
+            {updatedAt && <span className="block sm:inline"> <span className="hidden sm:inline">· </span>mis à jour à {formatClock(updatedAt)}</span>}
+          </p>
+        </div>
+        <Button variant="secondary" icon="refresh" onClick={load} loading={loading && !!data} aria-label="Actualiser ma journée">Actualiser</Button>
+      </header>
+
+      {!online && (
+        <p role="status" className="mb-4 flex items-start gap-2 rounded-control border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning-fg">
+          <Icon name="wifi" size={16} className="mt-0.5 shrink-0" />
+          <span>Hors connexion. Ce que vous voyez date de {updatedAt ? formatClock(updatedAt) : 'la dernière mise à jour'} ; les actions reprendront au retour du réseau.</span>
         </p>
       )}
 
-      {!data && !loadError && <p className="text-gray-500 dark:text-gray-400 text-sm">Chargement…</p>}
+      {loadError && data && (
+        <div role="alert" className="mb-4 flex flex-col gap-2 rounded-card border border-danger-border bg-danger-soft p-3 text-sm text-danger-fg sm:flex-row sm:items-center">
+          <span className="flex-1">{loadError} L’affichage ci-dessous peut être périmé.</span>
+          <Button variant="secondary" size="sm" icon="refresh" onClick={load}>Réessayer</Button>
+        </div>
+      )}
+
+      {!data && loadError && (
+        <div role="alert" className="rounded-card border border-danger-border bg-danger-soft p-4 text-danger-fg">
+          <p className="font-semibold">Impossible de charger votre journée</p>
+          <p className="mt-1 text-sm">{loadError}</p>
+          <Button variant="secondary" size="sm" icon="refresh" className="mt-3" onClick={load}>Réessayer</Button>
+        </div>
+      )}
+
+      {!data && !loadError && <DaySkeleton />}
 
       {data && orders.length === 0 && (
-        <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 p-8 text-center text-gray-500 dark:text-gray-400">
-          <p className="text-3xl mb-2" aria-hidden="true">🎉</p>
-          <p>Rien de prévu pour aujourd'hui.</p>
-          <Link to="/work-orders" className="inline-flex items-center min-h-[44px] mt-2 text-blue-700 dark:text-blue-400 underline">
-            Voir tous les bons de service
-          </Link>
+        <div className="rounded-card border border-line bg-surface-raised">
+          <EmptyState
+            icon="check"
+            title="Rien de prévu pour aujourd’hui"
+            description="Aucun bon de service ne vous est assigné pour la journée."
+            action={<Button as={Link} to="/work-orders" variant="secondary">Voir tous les bons de service</Button>}
+          />
         </div>
       )}
 
       {todo.length > 0 && (
-        <>
-          <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">À faire · {todo.length}</p>
-          <ul className="space-y-3 mb-6">
-            {todo.map(wo => <WorkOrderCard key={wo.id} wo={wo} onChanged={onChanged} onError={handleError} />)}
+        <section aria-labelledby="todo-title">
+          <h2 id="todo-title" className="mb-2 text-sm font-semibold text-fg-muted">À faire · {todo.length}</h2>
+          <ul className="mb-6 space-y-3">
+            {todo.map((wo) => <WorkOrderCard key={wo.id} wo={wo} onChanged={load} onReport={setReportFor} />)}
           </ul>
-        </>
+        </section>
       )}
 
       {finished.length > 0 && (
-        <>
-          <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">Terminés aujourd'hui · {finished.length}</p>
-          <ul className="space-y-3 mb-6">
-            {finished.map(wo => <WorkOrderCard key={wo.id} wo={wo} onChanged={onChanged} onError={handleError} />)}
+        <section aria-labelledby="done-title">
+          <h2 id="done-title" className="mb-2 text-sm font-semibold text-fg-muted">Terminés aujourd’hui · {finished.length}</h2>
+          <ul className="mb-6 space-y-3">
+            {finished.map((wo) => <WorkOrderCard key={wo.id} wo={wo} onChanged={load} onReport={setReportFor} />)}
           </ul>
-        </>
+        </section>
       )}
+
+      {reportFor && <ServiceReportModal workOrder={reportFor} onClose={() => setReportFor(null)} />}
     </div>
   );
 }
