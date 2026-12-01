@@ -255,4 +255,10 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 CREATE INDEX IF NOT EXISTS idx_equipment_next_maintenance ON equipment(next_maintenance) WHERE next_maintenance IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_epi_expiry_date ON epi(expiry_date) WHERE expiry_date IS NOT NULL;
+
+-- Sample data (admin "Charger des données d'exemple"): clients flagged sample = TRUE
+-- (and, through ON DELETE CASCADE, everything attached to them) are removed in one go
+-- by "Supprimer les données d'exemple" without touching real records.
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS sample BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE INDEX IF NOT EXISTS idx_clients_sample ON clients(sample) WHERE sample = TRUE;
 `;
