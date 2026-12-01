@@ -5,6 +5,7 @@ Toutes les versions notables de TechIBase sont documentées ici. Le projet est e
 ## [Non publié]
 
 - **Fondations du design system (interface).** Jetons de couleur clair/sombre vérifiés en WCAG AA (test automatisé), anneau de focus visible, lien « Aller au contenu », champs à 16 px sur mobile, favicon corrigé, et bibliothèque de composants accessibles dans `frontend/src/components/ui/` (Button, Modal, ConfirmDialog, FormField, Tabs, Toast, StatusBadge, DataState, etc., voir son README) avec une page de référence `/ui-kit` réservée aux administrateurs. Les libellés/couleurs de statut et de priorité des bons sont centralisés (`lib/status.mjs`) et les dates, heures et tailles de fichier s'affichent partout au même format.
+- **Fiche client et bon de service refaits (interface).** Fiche client avec en-tête collant (téléphone, adresse, menu « Plus »), onglets conservés dans l'URL (`?tab=`) avec compteurs et onglet Résumé, formulaires en fenêtres accessibles avec validation précise, erreurs affichées dans la fenêtre et brouillon automatique du texte long, suppressions nommant l'élément (ou annulables), indicateurs d'EPI expirés et de maintenances en retard. Nouvelle page de détail d'un bon de service (`/bons-de-service/:id`) avec action principale selon le statut et chronologie d'activité (API `GET /api/work-orders/:id` et `/activity`).
 
 ## [0.0.18] - Installation en une ligne réparée et licence AGPL-3.0
 
