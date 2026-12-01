@@ -31,3 +31,18 @@ export function signatureDataUrlBytes(dataUrl) {
   const padding = (b64.match(/=+$/) || [''])[0].length;
   return Math.floor((b64.length * 3) / 4) - padding;
 }
+
+// Why « Joindre au client » is unavailable right now (null when it can go ahead).
+// `stored` = the saved report (or null); `dirty` = edits not saved yet; `padEmpty` = nothing drawn.
+// Saving without a new drawing drops an existing signature (it covers the report's content),
+// so edits on a signed report need a fresh signature before the PDF can be attached.
+export function attachBlockedReason({ stored, dirty, padEmpty, signerName, duration }) {
+  if (String(duration ?? '').trim() && parseDuration(duration) === null) return 'Durée non reconnue (exemples : 1h30, 45 min).';
+  if (!padEmpty) return String(signerName ?? '').trim() ? null : 'Indiquez le nom du signataire pour joindre le rapport.';
+  if (stored?.has_signature && !dirty) return null;
+  if (stored?.has_signature && dirty) return 'Vous avez modifié un rapport signé : faites signer de nouveau avant de le joindre.';
+  return 'Le rapport doit être signé par le client avant d’être joint à son dossier.';
+}
+
+// True when saving now would erase the stored signature (edits made, nothing redrawn).
+export const savingErasesSignature = ({ stored, dirty, padEmpty }) => !!stored?.has_signature && dirty && padEmpty;

@@ -4,6 +4,8 @@ Toutes les versions notables de TechIBase sont documentées ici. Le projet est e
 
 ## [Non publié]
 
+- **Mobile terrain, bons de service et rapport d'intervention.** « Ma journée » gagne les actions en un geste (Appeler, Naviguer, Photo compressée avec aperçu, Note), des boutons Démarrer/Terminer avec « Annuler », le bandeau hors connexion et le tirer-pour-actualiser. Le rapport d'intervention s'ouvre en plein écran sur téléphone, affiche ses erreurs dans la fenêtre, prévient avant d'effacer la signature et propose un pad de signature plus grand (plein écran). La liste des bons passe en cartes groupées par statut sur téléphone, avec filtres en puces dans l'adresse (`?statut=…&assigne=me&retard=1`), recherche, tri, changement de statut annulable, et un formulaire « Nouveau bon » avec recherche de client. `POST /api/work-orders/:id/status` accepte aussi `open` et `assigned` (pour l'annulation).
+
 - **Fondations du design system (interface).** Jetons de couleur clair/sombre vérifiés en WCAG AA (test automatisé), anneau de focus visible, lien « Aller au contenu », champs à 16 px sur mobile, favicon corrigé, et bibliothèque de composants accessibles dans `frontend/src/components/ui/` (Button, Modal, ConfirmDialog, FormField, Tabs, Toast, StatusBadge, DataState, etc., voir son README) avec une page de référence `/ui-kit` réservée aux administrateurs. Les libellés/couleurs de statut et de priorité des bons sont centralisés (`lib/status.mjs`) et les dates, heures et tailles de fichier s'affichent partout au même format.
 
 ## [0.0.18] - Installation en une ligne réparée et licence AGPL-3.0

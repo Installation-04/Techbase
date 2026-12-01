@@ -1,181 +1,161 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { formatDate } from '../lib/dates.mjs';
-import { STATUS_ORDER, STATUS_LABELS, STATUS_META, PRIORITY_ORDER, PRIORITY_LABELS, PRIORITY_META } from '../lib/status.mjs';
+import { STATUS_ORDER, STATUS_LABELS, PRIORITY_ORDER, PRIORITY_LABELS, STATUS_META, statusLabel } from '../lib/status.mjs';
+import {
+  parseListParams, buildListParams, hasActiveFilters, filterWorkOrders, sortWorkOrders, groupByStatus, statusUpdateBody, SORTS,
+} from '../lib/workOrderList.mjs';
+import { errorMessage } from '../lib/errors.mjs';
+import {
+  PageHeader, Button, Icon, Input, Select, StatusBadge, PriorityBadge, Skeleton, EmptyState, DataState, useAsync, useToast, cx,
+} from '../components/ui';
 import ServiceReportModal from '../components/ServiceReportModal';
+import NewWorkOrderModal from '../components/NewWorkOrderModal';
 import { useAuth } from '../contexts/AuthContext';
+import { useMediaQuery } from '../hooks/useFieldHooks';
 
-const STATUS_COLORS = Object.fromEntries(STATUS_ORDER.map((st) => [st, STATUS_META[st].border]));
-const PRIORITY_COLORS = Object.fromEntries(PRIORITY_ORDER.map((p) => [p, PRIORITY_META[p].text]));
+const GROUP_LIMIT = 8;
 
-function NewWorkOrderModal({ clients, users, onClose, onCreated }) {
-  const [form, setForm] = useState({ priority: 'medium', client_id: clients[0]?.id || '' });
-  const [equipment, setEquipment] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+const chip = (on) => cx(
+  'inline-flex min-h-touch items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors md:min-h-9',
+  on ? 'border-primary bg-primary-soft text-primary-fg' : 'border-line-strong bg-surface text-fg hover:bg-surface-muted',
+);
 
-  useEffect(() => {
-    if (!form.client_id) return;
-    axios.get(`/api/clients/${form.client_id}/equipment`).then(res => setEquipment(res.data));
-  }, [form.client_id]);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!form.client_id || !form.title) return;
-    setLoading(true);
-    setError('');
-    try {
-      await axios.post(`/api/clients/${form.client_id}/work-orders`, form);
-      onCreated();
-      onClose();
-    } catch (err) {
-      setError(err.response?.data?.error || 'Erreur');
-    } finally {
-      setLoading(false);
-    }
-  };
-
+function Chip({ on, onClick, children, ...rest }) {
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
-        <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Nouveau bon de service</h3>
-          <button onClick={onClose} className="text-fg-subtle hover:text-gray-600 dark:hover:text-gray-300">✕</button>
-        </div>
-        <form onSubmit={handleSubmit} className="flex-1 overflow-auto p-6 space-y-4">
-          {error && <p className="text-red-600 dark:text-red-400 text-sm bg-red-50 dark:bg-red-900/20 p-3 rounded-lg">{error}</p>}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Client *</label>
-            <select
-              value={form.client_id}
-              onChange={e => setForm(f => ({ ...f, client_id: e.target.value, equipment_id: '' }))}
-              required
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
-            >
-              {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Titre *</label>
-            <input
-              value={form.title || ''}
-              onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
-              required
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Description</label>
-            <textarea
-              value={form.description || ''}
-              onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-              rows={3}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Équipement</label>
-              <select
-                value={form.equipment_id || ''}
-                onChange={e => setForm(f => ({ ...f, equipment_id: e.target.value }))}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
-              >
-                <option value="">—</option>
-                {equipment.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Assigné à</label>
-              <select
-                value={form.assigned_to || ''}
-                onChange={e => setForm(f => ({ ...f, assigned_to: e.target.value }))}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
-              >
-                <option value="">Non assigné</option>
-                {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Priorité</label>
-              <select
-                value={form.priority}
-                onChange={e => setForm(f => ({ ...f, priority: e.target.value }))}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
-              >
-                {Object.entries(PRIORITY_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Échéance</label>
-              <input
-                type="date"
-                value={form.due_date || ''}
-                onChange={e => setForm(f => ({ ...f, due_date: e.target.value }))}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
-              />
-            </div>
-          </div>
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-sm">Annuler</button>
-            <button type="submit" disabled={loading} className="flex-1 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm">
-              {loading ? 'Création...' : 'Créer'}
-            </button>
-          </div>
-        </form>
+    <button type="button" aria-pressed={on} onClick={onClick} className={chip(on)} {...rest}>
+      {on && <Icon name="check" size={14} />}
+      {children}
+    </button>
+  );
+}
+
+function WorkOrderItem({ wo, canReport, busy, flash, onStatus, onReport }) {
+  return (
+    <li
+      className={cx(
+        'rounded-card border bg-surface-raised p-3 shadow-raised transition-shadow',
+        flash ? 'border-primary ring-2 ring-primary' : 'border-line',
+        busy && 'opacity-70',
+      )}
+    >
+      <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+        <StatusBadge status={wo.status} dueDate={wo.due_date} />
+        <PriorityBadge priority={wo.priority} variant="text" className="ml-auto" />
       </div>
+      <h3 className="break-words text-sm font-semibold text-fg">{wo.title}</h3>
+      <Link to={`/clients/${wo.client_id}?tab=workorders`} className="inline-flex min-h-touch items-center break-words text-sm text-primary-fg hover:underline md:min-h-0 -my-1">
+        {wo.client_name}
+      </Link>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-fg-muted">
+        {wo.equipment_name && <span className="break-words">{wo.equipment_name}</span>}
+        {wo.assigned_to_name && <span className="inline-flex items-center gap-1"><Icon name="user" size={14} />{wo.assigned_to_name}</span>}
+        {wo.due_date && <span className="inline-flex items-center gap-1"><Icon name="clock" size={14} />{formatDate(wo.due_date)}</span>}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Select
+          wrapperClassName="min-w-[9rem] flex-1"
+          aria-label={`Statut du bon « ${wo.title} »`}
+          value={wo.status}
+          disabled={busy}
+          onChange={(e) => onStatus(wo, e.target.value)}
+        >
+          {STATUS_ORDER.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
+        </Select>
+        {canReport && (
+          <Button variant="secondary" icon="file-text" onClick={() => onReport(wo)} aria-label={`Rapport d'intervention pour « ${wo.title} »`}>
+            Rapport
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div role="status" className="space-y-3">
+      <span className="sr-only">Chargement des bons de service…</span>
+      {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-40 w-full" />)}
     </div>
   );
 }
 
 export default function WorkOrders() {
-  const [items, setItems] = useState([]);
-  const [clients, setClients] = useState([]);
-  const [users, setUsers] = useState([]);
-  const [filterAssignee, setFilterAssignee] = useState('');
-  const [showNew, setShowNew] = useState(false);
+  const toast = useToast();
   const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const filters = useMemo(() => parseListParams(params), [params]);
+  const isMd = useMediaQuery('(min-width: 768px)');
+  const isWide = useMediaQuery('(min-width: 1024px)');
+  const [showNew, setShowNew] = useState(false);
   const [reportFor, setReportFor] = useState(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState({});
+  const [showAll, setShowAll] = useState({});
+  const [busyIds, setBusyIds] = useState([]);
+  const [flashId, setFlashId] = useState(null);
+
+  const orders = useAsync((signal) => axios.get('/api/work-orders', { signal }).then((r) => r.data), []);
+  const clients = useAsync((signal) => axios.get('/api/clients', { signal }).then((r) => r.data), []);
+  const users = useAsync((signal) => axios.get('/api/users/assignable', { signal }).then((r) => r.data), []);
+  const items = orders.data || [];
+  const userList = users.data || [];
+
   // Same rule as the API: admins, the assignee and the creator may open the report.
-  const canReport = item => user?.role === 'admin' || [item.assigned_to, item.created_by].some(id => id != null && String(id) === String(user?.id));
+  const canReport = (item) => user?.role === 'admin' || [item.assigned_to, item.created_by].some((id) => id != null && String(id) === String(user?.id));
 
-  const fetchItems = useCallback(async () => {
-    const params = {};
-    if (filterAssignee) params.assigned_to = filterAssignee;
-    const res = await axios.get('/api/work-orders', { params });
-    setItems(res.data);
-  }, [filterAssignee]);
+  const update = useCallback((patch) => {
+    const next = buildListParams({ ...filters, ...patch });
+    setParams(next, { replace: true });
+  }, [filters, setParams]);
+  const toggleStatus = (s) => update({ statuses: filters.statuses.includes(s) ? filters.statuses.filter((x) => x !== s) : [...filters.statuses, s] });
+  const reset = () => setParams(new URLSearchParams(filters.view ? { vue: filters.view } : {}), { replace: true });
 
-  useEffect(() => { fetchItems(); }, [fetchItems]);
-  useEffect(() => {
-    axios.get('/api/clients').then(res => setClients(res.data));
-    axios.get('/api/users/assignable').then(res => setUsers(res.data));
-  }, []);
+  const filtered = useMemo(
+    () => sortWorkOrders(filterWorkOrders(items, filters, { userId: user?.id }), filters.sort),
+    [items, filters, user?.id],
+  );
+  const grouped = useMemo(() => groupByStatus(filtered), [filtered]);
+  const active = hasActiveFilters(filters);
+  const activeCount = filters.statuses.length + (filters.priority ? 1 : 0) + (filters.assignee ? 1 : 0) + (filters.overdue ? 1 : 0);
+  const view = !isMd ? 'liste' : (filters.view || (isWide ? 'colonnes' : 'liste'));
 
-  const updateStatus = async (item, status) => {
-    await axios.put(`/api/work-orders/${item.id}`, {
-      title: item.title,
-      description: item.description,
-      priority: item.priority,
-      equipment_id: item.equipment_id,
-      assigned_to: item.assigned_to,
-      due_date: item.due_date ? item.due_date.slice(0, 10) : '',
-      status,
-    });
-    fetchItems();
+  // ---- status change: PUT (the route replaces every field), feedback by toast with « Annuler » ----
+  const dataRef = useRef(items);
+  dataRef.current = items;
+
+  const changeStatus = async (wo, status, { undo = false } = {}) => {
+    const current = dataRef.current.find((i) => i.id === wo.id) || wo;
+    const previous = current.status;
+    if (status === previous) return;
+    setBusyIds((ids) => [...ids, wo.id]);
+    try {
+      const res = await axios.put(`/api/work-orders/${wo.id}`, statusUpdateBody(current, status));
+      orders.setData((list) => (list || []).map((i) => (i.id === wo.id ? { ...i, ...res.data } : i)));
+      setFlashId(wo.id);
+      setTimeout(() => setFlashId((id) => (id === wo.id ? null : id)), 1800);
+      toast.success(undo ? `Retour à « ${statusLabel(status)} »` : `« ${wo.title} » : ${statusLabel(status)}`, undo ? undefined : {
+        action: { label: 'Annuler', onClick: () => changeStatus(wo, previous, { undo: true }) },
+        duration: 8000,
+      });
+    } catch (err) {
+      toast.error(errorMessage(err, 'Le statut n’a pas pu être modifié'));
+      orders.reload();
+    } finally {
+      setBusyIds((ids) => ids.filter((id) => id !== wo.id));
+    }
   };
-
-  const grouped = STATUS_ORDER.reduce((acc, s) => ({ ...acc, [s]: items.filter(i => i.status === s) }), {});
 
   const exportCsv = () => {
     const escape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const header = ['Titre', 'Client', 'Équipement', 'Statut', 'Priorité', 'Assigné à', 'Échéance'];
-    const rows = items.map(i => [
+    const rows = filtered.map((i) => [
       i.title, i.client_name, i.equipment_name || '', STATUS_LABELS[i.status], PRIORITY_LABELS[i.priority],
       i.assigned_to_name || '', formatDate(i.due_date),
     ]);
-    const csv = [header, ...rows].map(row => row.map(escape).join(',')).join('\n');
+    const csv = [header, ...rows].map((row) => row.map(escape).join(',')).join('\n');
     const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -185,68 +165,178 @@ export default function WorkOrders() {
     URL.revokeObjectURL(url);
   };
 
+  const renderItem = (wo) => (
+    <WorkOrderItem
+      key={wo.id} wo={wo} canReport={canReport(wo)} busy={busyIds.includes(wo.id)} flash={flashId === wo.id}
+      onStatus={changeStatus} onReport={setReportFor}
+    />
+  );
+
+  const showAllGroups = active; // while filtering, never hide results behind a collapsed group
+  const isCollapsed = (s) => !showAllGroups && (collapsed[s] ?? (s === 'done' || s === 'cancelled'));
+
+  const emptyAll = {
+    icon: 'inbox',
+    title: 'Aucun bon de service',
+    description: 'Créez le premier bon pour planifier une intervention chez un client.',
+    action: <Button icon="plus" onClick={() => setShowNew(true)}>Nouveau bon de service</Button>,
+  };
+
   return (
-    <div className="max-w-7xl mx-auto">
-      <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-        <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Bons de service</h1>
-        <div className="flex items-center gap-3">
-          <select
-            value={filterAssignee}
-            onChange={e => setFilterAssignee(e.target.value)}
-            className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
+    <div className="mx-auto max-w-7xl">
+      <PageHeader
+        title="Bons de service"
+        subtitle={orders.data ? `${filtered.length} sur ${items.length} bon${items.length > 1 ? 's' : ''}` : undefined}
+        actions={(
+          <>
+            <Button icon="plus" onClick={() => setShowNew(true)}>Nouveau bon de service</Button>
+            <Button variant="secondary" onClick={exportCsv} disabled={filtered.length === 0}>Exporter CSV</Button>
+          </>
+        )}
+      />
+
+      {/* Search + filters (in the URL) */}
+      <div className="mb-4 space-y-3" role="search" aria-label="Rechercher et filtrer les bons de service">
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Icon name="search" size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+            <Input
+              type="search" aria-label="Rechercher un bon de service" placeholder="Rechercher (titre, client, équipement, technicien)"
+              value={filters.q} onChange={(e) => update({ q: e.target.value })} className="pl-10" autoComplete="off" enterKeyHint="search"
+            />
+          </div>
+          <Button
+            variant="secondary" className="md:hidden" icon="menu" aria-expanded={filtersOpen} aria-controls="wo-filters"
+            onClick={() => setFiltersOpen((v) => !v)}
           >
-            <option value="">Tous les techniciens</option>
-            {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-          </select>
-          <button onClick={exportCsv} className="px-4 py-2 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-sm">Exporter CSV</button>
-          <button onClick={() => setShowNew(true)} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">+ Nouveau bon de service</button>
+            Filtres{activeCount > 0 && ` (${activeCount})`}
+          </Button>
         </div>
+
+        <div id="wo-filters" className={cx('space-y-3', !filtersOpen && 'max-md:hidden')}>
+          <div role="group" aria-label="Statut" className="flex flex-wrap gap-2">
+            {STATUS_ORDER.map((s) => (
+              <Chip key={s} on={filters.statuses.includes(s)} onClick={() => toggleStatus(s)}>{STATUS_LABELS[s]}</Chip>
+            ))}
+          </div>
+          <div role="group" aria-label="Priorité" className="flex flex-wrap gap-2">
+            {PRIORITY_ORDER.map((p) => (
+              <Chip key={p} on={filters.priority === p} onClick={() => update({ priority: filters.priority === p ? '' : p })}>{PRIORITY_LABELS[p]}</Chip>
+            ))}
+          </div>
+          <div role="group" aria-label="Raccourcis" className="flex flex-wrap gap-2">
+            <Chip on={filters.assignee === 'me'} onClick={() => update({ assignee: filters.assignee === 'me' ? '' : 'me' })}>Mes bons</Chip>
+            <Chip on={filters.overdue} onClick={() => update({ overdue: !filters.overdue })}>En retard</Chip>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:max-w-3xl">
+            <Select aria-label="Technicien" value={filters.assignee} onChange={(e) => update({ assignee: e.target.value })}>
+              <option value="">Tous les techniciens</option>
+              <option value="me">Moi</option>
+              <option value="none">Non assigné</option>
+              {userList.filter((u) => String(u.id) !== String(user?.id)).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </Select>
+            <Select aria-label="Trier par" value={filters.sort} onChange={(e) => update({ sort: e.target.value })}>
+              {Object.entries(SORTS).map(([v, l]) => <option key={v} value={v}>Tri : {l}</option>)}
+            </Select>
+            {isMd && (
+              <Select aria-label="Affichage" value={view} onChange={(e) => update({ view: e.target.value })}>
+                <option value="liste">Vue : liste</option>
+                <option value="colonnes">Vue : colonnes</option>
+              </Select>
+            )}
+          </div>
+        </div>
+
+        {active && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-fg-muted" role="status">
+            <span>{filtered.length} résultat{filtered.length > 1 ? 's' : ''}</span>
+            <Button variant="ghost" size="sm" icon="x" onClick={reset}>Réinitialiser les filtres</Button>
+          </div>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        {STATUS_ORDER.map(status => (
-          <div key={status} className={`bg-gray-50 dark:bg-gray-800/50 rounded-xl border-t-4 ${STATUS_COLORS[status]} p-3 min-h-[200px]`}>
-            <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3 flex items-center justify-between">
-              {STATUS_LABELS[status]}
-              <span className="text-xs font-normal text-fg-subtle">{grouped[status].length}</span>
-            </h3>
-            <div className="space-y-2">
-              {grouped[status].map(item => (
-                <div key={item.id} className="bg-white dark:bg-gray-900 rounded-lg border border-gray-100 dark:border-gray-800 p-3 shadow-sm">
-                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{item.title}</p>
-                  <Link to={`/clients/${item.client_id}`} className="text-xs text-blue-700 dark:text-blue-400 hover:underline">{item.client_name}</Link>
-                  <p className={`text-xs mt-1 ${PRIORITY_COLORS[item.priority]}`}>{PRIORITY_LABELS[item.priority]}</p>
-                  {item.assigned_to_name && <p className="text-xs text-gray-500 dark:text-gray-400">👤 {item.assigned_to_name}</p>}
-                  {item.due_date && <p className="text-xs text-fg-subtle">📅 {formatDate(item.due_date)}</p>}
-                  <select
-                    value={item.status}
-                    onChange={e => updateStatus(item, e.target.value)}
-                    className="w-full mt-2 px-2 py-1 border border-gray-200 dark:border-gray-700 rounded text-xs"
-                  >
-                    {STATUS_ORDER.map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
-                  </select>
-                  {canReport(item) && <button
-                    onClick={() => setReportFor(item)}
-                    className="w-full mt-2 px-2 py-1.5 text-xs border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 rounded hover:bg-gray-50 dark:hover:bg-gray-800"
-                  >
-                    Rapport d'intervention
-                  </button>}
-                </div>
-              ))}
-              {grouped[status].length === 0 && <p className="text-xs text-gray-300 text-center py-4">—</p>}
-            </div>
+      <DataState
+        loading={orders.loading}
+        error={orders.error && !orders.data ? orders.error : null}
+        onRetry={orders.reload}
+        isEmpty={items.length === 0}
+        empty={emptyAll}
+        skeleton={<ListSkeleton />}
+      >
+        {orders.error && (
+          <p role="alert" className="mb-3 flex flex-wrap items-center gap-2 rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-fg">
+            L’actualisation a échoué : cette liste peut être périmée.
+            <Button variant="secondary" size="sm" icon="refresh" onClick={orders.reload}>Réessayer</Button>
+          </p>
+        )}
+        {filtered.length === 0 ? (
+          <EmptyState
+            icon="search"
+            title="Aucun bon ne correspond"
+            description="Essayez d’autres filtres ou une autre recherche."
+            action={<Button variant="secondary" onClick={reset}>Réinitialiser les filtres</Button>}
+          />
+        ) : view === 'colonnes' ? (
+          <div className="grid grid-flow-col auto-cols-[minmax(17rem,1fr)] gap-3 overflow-x-auto pb-2">
+            {STATUS_ORDER.filter((s) => grouped[s].length > 0 || (s !== 'cancelled' && !filters.statuses.length) || filters.statuses.includes(s)).map((s) => (
+              <section key={s} aria-labelledby={`col-${s}`} className={cx('min-h-[12rem] rounded-card border-t-4 bg-surface-muted p-3', STATUS_META[s].border)}>
+                <h2 id={`col-${s}`} className="mb-3 flex items-center justify-between text-sm font-semibold text-fg">
+                  {STATUS_LABELS[s]}
+                  <span className="text-sm font-normal text-fg-muted" aria-label={`${grouped[s].length} bon${grouped[s].length > 1 ? 's' : ''}`}>{grouped[s].length}</span>
+                </h2>
+                <ul className="space-y-2">
+                  {grouped[s].map(renderItem)}
+                  {grouped[s].length === 0 && <li className="py-4 text-center text-sm text-fg-subtle">Aucun bon</li>}
+                </ul>
+              </section>
+            ))}
           </div>
-        ))}
-      </div>
+        ) : (
+          <div className="space-y-5">
+            {STATUS_ORDER.filter((s) => grouped[s].length > 0).map((s) => {
+              const closed = isCollapsed(s);
+              return (
+                <section key={s} aria-labelledby={`grp-${s}`}>
+                  <h2 id={`grp-${s}`} className="mb-2">
+                    <button
+                      type="button" aria-expanded={!closed} aria-controls={`grp-list-${s}`}
+                      onClick={() => setCollapsed((c) => ({ ...c, [s]: !closed }))}
+                      className="flex min-h-touch w-full items-center gap-2 rounded-control text-left md:min-h-0"
+                    >
+                      <Icon name={closed ? 'chevron-right' : 'chevron-down'} size={18} className="text-fg-muted" />
+                      <StatusBadge status={s} showOverdue={false} />
+                      <span className="text-sm font-semibold text-fg-muted">{grouped[s].length}</span>
+                    </button>
+                  </h2>
+                  {!closed && (
+                    <>
+                      <ul id={`grp-list-${s}`} className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                        {(showAll[s] ? grouped[s] : grouped[s].slice(0, GROUP_LIMIT)).map(renderItem)}
+                      </ul>
+                      {grouped[s].length > GROUP_LIMIT && (
+                        <Button variant="secondary" className="mt-3 w-full sm:w-auto" onClick={() => setShowAll((a) => ({ ...a, [s]: !showAll[s] }))}>
+                          {showAll[s] ? 'Afficher moins' : `Afficher les ${grouped[s].length - GROUP_LIMIT} autres bons « ${STATUS_LABELS[s]} »`}
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </DataState>
 
       {reportFor && <ServiceReportModal workOrder={reportFor} onClose={() => setReportFor(null)} />}
 
       {showNew && (
         <NewWorkOrderModal
-          clients={clients}
-          users={users}
+          clients={clients.data || []}
+          clientsError={clients.error}
+          onRetryClients={clients.reload}
+          users={userList}
           onClose={() => setShowNew(false)}
-          onCreated={fetchItems}
+          onCreated={() => orders.reload()}
         />
       )}
     </div>
