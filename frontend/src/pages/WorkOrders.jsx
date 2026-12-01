@@ -190,7 +190,7 @@ export default function WorkOrders() {
         actions={(
           <>
             <Button icon="plus" onClick={() => setShowNew(true)}>Nouveau bon de service</Button>
-            <Button variant="secondary" onClick={exportCsv} disabled={filtered.length === 0}>Exporter CSV</Button>
+            <Button variant="secondary" onClick={exportCsv} disabled={filtered.length === 0}>Exporter en CSV</Button>
           </>
         )}
       />
