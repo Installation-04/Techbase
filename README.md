@@ -13,6 +13,7 @@
   <a href="https://github.com/Installation-04/Techbase/actions/workflows/ci.yml"><img src="https://github.com/Installation-04/Techbase/actions/workflows/ci.yml/badge.svg?branch=main" alt="État de la CI"></a>
   <a href="https://github.com/Installation-04/Techbase/releases"><img src="https://img.shields.io/github/v/release/Installation-04/Techbase?include_prereleases&amp;label=version&amp;color=2563eb" alt="Dernière version, préversions comprises"></a>
   <a href="docs/installation.md"><img src="https://img.shields.io/badge/Docker-AMD64%20%7C%20ARM64-2496ed" alt="Docker AMD64 et ARM64"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-2563eb" alt="Licence AGPL-3.0"></a>
 </p>
 
 <p align="center"><strong>Français</strong> · <a href="README.en.md" lang="en">English</a></p>
@@ -499,4 +500,4 @@ L'application peut être déployée entièrement sur Netlify :
 
 ## Licence
 
-Aucun fichier de licence n'est publié dans ce dépôt pour le moment.
+TechIBase est un logiciel libre publié sous la licence **GNU Affero General Public License v3.0** (AGPL-3.0-only) : voir le fichier [LICENSE](LICENSE). Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer ; si vous proposez une version modifiée à des utilisateurs par le réseau (par exemple en l'hébergeant pour d'autres), vous devez leur donner accès au code source de vos modifications, sous la même licence.
