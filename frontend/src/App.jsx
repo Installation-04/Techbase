@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
@@ -28,96 +28,44 @@ function HomeOrDay() {
   return go ? <Navigate to="/journee" replace /> : <Home />;
 }
 
+function AdminOnly() {
+  return (
+    <ProtectedRoute adminOnly>
+      <Outlet />
+    </ProtectedRoute>
+  );
+}
+
 export default function App() {
   return (
     <Suspense fallback={null}>
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route path="/auth/callback" element={<AuthCallback />} />
-      <Route
-        path="/"
-        element={
-          <ProtectedRoute>
-            <Layout>
-              <HomeOrDay />
-            </Layout>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/journee"
-        element={
-          <ProtectedRoute>
-            <Layout>
-              <Journee />
-            </Layout>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/clients"
-        element={
-          <ProtectedRoute>
-            <Layout>
-              <Clients />
-            </Layout>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/clients/:id"
-        element={
-          <ProtectedRoute>
-            <Layout>
-              <ClientDetail />
-            </Layout>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/work-orders"
-        element={
-          <ProtectedRoute>
-            <Layout>
-              <WorkOrders />
-            </Layout>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/procedures"
-        element={
-          <ProtectedRoute>
-            <Layout>
-              <Procedures />
-            </Layout>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/admin"
-        element={
-          <ProtectedRoute adminOnly>
-            <Layout>
-              <Admin />
-            </Layout>
-          </ProtectedRoute>
-        }
-      />
-      {/* Design-system reference for developers: administrators only, not in the menu. */}
-      <Route
-        path="/ui-kit"
-        element={
-          <ProtectedRoute adminOnly>
-            <Layout>
-              <UiKit />
-            </Layout>
-          </ProtectedRoute>
-        }
-      />
-      <Route path="/users" element={<Navigate to="/admin?tab=users" replace />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/auth/callback" element={<AuthCallback />} />
+        {/* One Layout for every signed-in page: it stays mounted while you navigate (sidebar state,
+            palette, focus management). Each page renders where <Outlet /> sits inside it. */}
+        <Route
+          element={
+            <ProtectedRoute>
+              <Layout />
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/" element={<HomeOrDay />} />
+          <Route path="/journee" element={<Journee />} />
+          <Route path="/clients" element={<Clients />} />
+          <Route path="/clients/:id" element={<ClientDetail />} />
+          <Route path="/work-orders" element={<WorkOrders />} />
+          <Route path="/procedures" element={<Procedures />} />
+          <Route element={<AdminOnly />}>
+            <Route path="/admin" element={<Admin />} />
+            {/* Design-system reference for developers: administrators only, not in the menu. */}
+            <Route path="/ui-kit" element={<UiKit />} />
+          </Route>
+        </Route>
+        <Route path="/users" element={<Navigate to="/admin?tab=users" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </Suspense>
   );
 }

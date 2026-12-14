@@ -1,124 +1,28 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import React from 'react';
+import { Icon } from './ui';
+import { paletteShortcutLabel } from '../lib/shortcuts.mjs';
+import { isMac } from './nav/ShortcutsHelp';
 
+export const OPEN_PALETTE_EVENT = 'techibase-open-palette';
+export const openPalette = () => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT));
+
+// The old inline search box now opens the command palette (components/nav/CommandPalette.jsx), so the
+// whole app has ONE search. Kept as a component with the same name so the pages that embed it
+// (Home) keep working: it looks like a search field and opens the palette on click, touch or Enter.
 export default function GlobalSearch() {
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState(false);
-  const navigate = useNavigate();
-  const containerRef = useRef(null);
-  const timerRef = useRef(null);
-
-  useEffect(() => {
-    function handleClick(e) {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, []);
-
-  const search = useCallback(async (q) => {
-    if (q.length < 2) {
-      setResults(null);
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await axios.get(`/api/search?q=${encodeURIComponent(q)}`);
-      setResults(res.data);
-      setOpen(true);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const handleChange = (e) => {
-    const val = e.target.value;
-    setQuery(val);
-    clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => search(val), 300);
-  };
-
-  const hasResults = results && (results.clients.length > 0 || results.equipment.length > 0 || results.contacts.length > 0);
-
   return (
-    <div ref={containerRef} className="relative w-full max-w-xl">
-      <div className="relative">
-        <input
-          type="text"
-          value={query}
-          onChange={handleChange}
-          onFocus={() => results && setOpen(true)}
-          placeholder="Rechercher clients, équipements, contacts..."
-          className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm"
-        />
-        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle">🔍</span>
-        {loading && (
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-subtle text-sm">...</span>
-        )}
-      </div>
-
-      {open && hasResults && (
-        <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-gray-900 rounded-xl shadow-xl border border-gray-100 dark:border-gray-800 z-50 max-h-96 overflow-auto">
-          {results.clients.length > 0 && (
-            <div>
-              <p className="px-4 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider bg-gray-50 dark:bg-gray-800/50">Clients</p>
-              {results.clients.map(c => (
-                <button
-                  key={c.id}
-                  onClick={() => { navigate(`/clients/${c.id}`); setOpen(false); setQuery(''); }}
-                  className="w-full text-left px-4 py-3 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors border-b border-gray-50 dark:border-gray-800"
-                >
-                  <p className="font-medium text-gray-900 dark:text-gray-100">{c.name}</p>
-                  {c.contract_number && <p className="text-sm text-gray-500 dark:text-gray-400">Contrat: {c.contract_number}</p>}
-                </button>
-              ))}
-            </div>
-          )}
-          {results.equipment.length > 0 && (
-            <div>
-              <p className="px-4 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider bg-gray-50 dark:bg-gray-800/50">Équipements</p>
-              {results.equipment.map(e => (
-                <button
-                  key={e.id}
-                  onClick={() => { navigate(`/clients/${e.client_id}`); setOpen(false); setQuery(''); }}
-                  className="w-full text-left px-4 py-3 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors border-b border-gray-50 dark:border-gray-800"
-                >
-                  <p className="font-medium text-gray-900 dark:text-gray-100">{e.name}</p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">{e.client_name} {e.serial_number && `· ${e.serial_number}`}</p>
-                </button>
-              ))}
-            </div>
-          )}
-          {results.contacts.length > 0 && (
-            <div>
-              <p className="px-4 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider bg-gray-50 dark:bg-gray-800/50">Contacts</p>
-              {results.contacts.map(c => (
-                <button
-                  key={c.id}
-                  onClick={() => { navigate(`/clients/${c.client_id}`); setOpen(false); setQuery(''); }}
-                  className="w-full text-left px-4 py-3 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors border-b border-gray-50 dark:border-gray-800"
-                >
-                  <p className="font-medium text-gray-900 dark:text-gray-100">{c.name}</p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">{c.client_name} {c.role && `· ${c.role}`}</p>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {open && results && !hasResults && query.length >= 2 && (
-        <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-gray-900 rounded-xl shadow-xl border border-gray-100 dark:border-gray-800 z-50 p-4 text-center text-gray-500 dark:text-gray-400">
-          Aucun résultat pour "{query}"
-        </div>
-      )}
-    </div>
+    <button
+      type="button"
+      onClick={openPalette}
+      aria-haspopup="dialog"
+      aria-keyshortcuts="Control+K Meta+K"
+      className="flex w-full max-w-xl items-center gap-3 min-h-[48px] px-4 rounded-card border border-line-strong bg-surface text-left text-fg-subtle shadow-raised hover:bg-surface-muted"
+    >
+      <Icon name="search" size={20} />
+      <span className="flex-1 truncate">Rechercher clients, bons, équipements, contacts…</span>
+      <kbd className="hidden sm:inline rounded border border-line-strong bg-surface-muted px-1.5 py-0.5 text-meta font-sans text-fg-muted" aria-hidden="true">
+        {paletteShortcutLabel(isMac())}
+      </kbd>
+    </button>
   );
 }
