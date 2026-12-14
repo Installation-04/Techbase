@@ -90,10 +90,12 @@ async function applyStatusChange(db, before, status) {
 }
 
 // POST /api/work-orders/:id/status — one-tap transition for the assignee (or an admin).
+// 'open' and 'assigned' exist so the phone's « Annuler » can put an order back where it was
+// after a mistaken Démarrer/Terminer; 'cancelled' stays out of reach of this shortcut.
 // Unlike PUT /work-orders/:id it touches nothing but the status, so a phone never
 // overwrites the other fields with stale values.
 router.post('/work-orders/:id/status', authenticate, validate({
-  status: { required: true, type: 'string', enum: ['in_progress', 'done'] },
+  status: { required: true, type: 'string', enum: ['open', 'assigned', 'in_progress', 'done'] },
 }), async (req, res) => {
   const db = req.app.locals.db;
   const { status } = req.body;
