@@ -87,7 +87,7 @@ export function resultRows(results) {
     workOrders: (r.work_orders || []).map((w) => ({
       id: `work_order:${w.id}`, kind: 'result', icon: 'wrench', label: w.title,
       hint: join(`#${w.id}`, w.client_name, statusLabel(w.status)),
-      to: `/work-orders?id=${w.id}`, recent: { type: 'work_order', id: w.id, label: w.title },
+      to: `/bons-de-service/${w.id}`, recent: { type: 'work_order', id: w.id, label: w.title },
     })),
     equipment: (r.equipment || []).map((e) => ({
       id: `equipment:${e.id}`, kind: 'result', icon: 'box', label: e.name,

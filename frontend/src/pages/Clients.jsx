@@ -138,6 +138,13 @@ export default function Clients() {
   const [toDelete, setToDelete] = useState(null);
   const newButton = useRef(null);
 
+  // « Nouveau client » from the command palette: /clients?nouveau=1 opens the form, then drops the parameter.
+  useEffect(() => {
+    if (params.get('nouveau') !== '1') return;
+    setForm({ open: true, client: null });
+    setParams((previous) => { const next = new URLSearchParams(previous); next.delete('nouveau'); return next; }, { replace: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const query = params.get('q') || '';
   const sort = {
     key: CLIENT_SORT_KEYS.includes(params.get('sort')) ? params.get('sort') : 'name',

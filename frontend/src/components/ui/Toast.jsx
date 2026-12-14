@@ -58,7 +58,7 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={api}>
       {children}
       {createPortal(
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-toast flex flex-col items-center gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-end">
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-toast flex flex-col items-center gap-2 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-end">
           {/* Both regions stay mounted even when empty: a live region only announces content added to an existing one. */}
           <div role="status" aria-live="polite" className="flex w-full max-w-sm flex-col gap-2">
             {polite.map((t) => <ToastItem key={t.id} toast={t} onDismiss={dismiss} />)}

@@ -79,21 +79,22 @@ export function buildWatchList(summary) {
 }
 
 // Links of the 4 KPIs. The URL parameters are the contract with the list pages (see the report):
-//  /work-orders?status=open,assigned,in_progress  /work-orders?overdue=1  &assigned=me  /work-orders?due=today  /work-orders?unsigned=1
+//  /work-orders?statut=open,assigned,in_progress  ?retard=1  &assigne=me  ?jour=1 (due today)  ?statut=done (reports to sign)
+// They are read by lib/workOrderList.mjs (parseListParams).
 export function kpiLinks(scope) {
-  const mine = scope === 'mine' ? '&assigned=me' : '';
+  const mine = scope === 'mine' ? '&assigne=me' : '';
   return {
     clients: '/clients',
-    active: `/work-orders?status=open,assigned,in_progress${mine}`,
-    overdue: `/work-orders?overdue=1${mine}`,
+    active: `/work-orders?statut=open,assigned,in_progress${mine}`,
+    overdue: `/work-orders?retard=1${mine}`,
     epi: '/#a-surveiller',
   };
 }
 
 export const CARD_LINKS = {
-  overdue: (scope) => `/work-orders?overdue=1${scope === 'mine' ? '&assigned=me' : ''}`,
-  today: (scope) => `/work-orders?due=today${scope === 'mine' ? '&assigned=me' : ''}`,
-  toSign: (scope) => `/work-orders?unsigned=1${scope === 'mine' ? '&assigned=me' : ''}`,
+  overdue: (scope) => `/work-orders?retard=1${scope === 'mine' ? '&assigne=me' : ''}`,
+  today: (scope) => `/work-orders?jour=1${scope === 'mine' ? '&assigne=me' : ''}`,
+  toSign: (scope) => `/work-orders?statut=done${scope === 'mine' ? '&assigne=me' : ''}`,
 };
 
 // The 6 months ending with the one of `today` ("YYYY-MM-DD"), oldest first, filled with the API counts.

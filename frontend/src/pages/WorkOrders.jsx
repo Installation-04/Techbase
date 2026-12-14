@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { formatDate } from '../lib/dates.mjs';
@@ -44,8 +44,8 @@ function WorkOrderItem({ wo, canReport, busy, flash, onStatus, onReport }) {
         <StatusBadge status={wo.status} dueDate={wo.due_date} />
         <PriorityBadge priority={wo.priority} variant="text" className="ml-auto" />
       </div>
-      <h3 className="break-words text-sm font-semibold text-fg">{wo.title}</h3>
-      <Link to={`/clients/${wo.client_id}?tab=workorders`} className="inline-flex min-h-touch items-center break-words text-sm text-primary-fg hover:underline md:min-h-0 -my-1">
+      <h3 className="break-words text-sm font-semibold text-fg"><Link to={`/bons-de-service/${wo.id}`} className="hover:underline">{wo.title}</Link></h3>
+      <Link to={`/clients/${wo.client_id}`} className="inline-flex min-h-touch items-center break-words text-sm text-primary-fg hover:underline md:min-h-0 -my-1">
         {wo.client_name}
       </Link>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-fg-muted">
@@ -90,6 +90,13 @@ export default function WorkOrders() {
   const isMd = useMediaQuery('(min-width: 768px)');
   const isWide = useMediaQuery('(min-width: 1024px)');
   const [showNew, setShowNew] = useState(false);
+
+  // « Nouveau bon de service » from the command palette: /work-orders?nouveau=1 opens the form, then drops the parameter.
+  useEffect(() => {
+    if (params.get('nouveau') !== '1') return;
+    setShowNew(true);
+    setParams((previous) => { const next = new URLSearchParams(previous); next.delete('nouveau'); return next; }, { replace: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [reportFor, setReportFor] = useState(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [collapsed, setCollapsed] = useState({});
@@ -119,7 +126,7 @@ export default function WorkOrders() {
   );
   const grouped = useMemo(() => groupByStatus(filtered), [filtered]);
   const active = hasActiveFilters(filters);
-  const activeCount = filters.statuses.length + (filters.priority ? 1 : 0) + (filters.assignee ? 1 : 0) + (filters.overdue ? 1 : 0);
+  const activeCount = filters.statuses.length + (filters.priority ? 1 : 0) + (filters.assignee ? 1 : 0) + (filters.overdue ? 1 : 0) + (filters.today ? 1 : 0);
   const view = !isMd ? 'liste' : (filters.view || (isWide ? 'colonnes' : 'liste'));
 
   // ---- status change: PUT (the route replaces every field), feedback by toast with « Annuler » ----
@@ -227,6 +234,7 @@ export default function WorkOrders() {
           <div role="group" aria-label="Raccourcis" className="flex flex-wrap gap-2">
             <Chip on={filters.assignee === 'me'} onClick={() => update({ assignee: filters.assignee === 'me' ? '' : 'me' })}>Mes bons</Chip>
             <Chip on={filters.overdue} onClick={() => update({ overdue: !filters.overdue })}>En retard</Chip>
+            <Chip on={filters.today} onClick={() => update({ today: !filters.today })}>Échéance aujourd’hui</Chip>
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:max-w-3xl">
             <Select aria-label="Technicien" value={filters.assignee} onChange={(e) => update({ assignee: e.target.value })}>

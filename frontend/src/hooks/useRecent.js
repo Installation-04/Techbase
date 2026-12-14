@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { setRecentTracker } from '../lib/recent.mjs';
 import { addRecent, readRecents, writeRecents, removeRecent, recentsKey } from '../lib/recents.mjs';
 
 // "Récents" of the sidebar and of the command palette: the last clients / work orders a user looked at,
@@ -87,3 +88,11 @@ export function useTrackRecent(item) {
     trackRecent({ type, id, label, to });
   }, [type, id, label, to]);
 }
+
+// Pages call lib/recent.mjs's trackRecent({ type, id, title, to }); this is where it reaches the store.
+setRecentTracker((entry) => trackRecent({
+  type: entry.type === 'work-order' ? 'work_order' : entry.type,
+  id: entry.id,
+  label: entry.title,
+  to: entry.to,
+}));

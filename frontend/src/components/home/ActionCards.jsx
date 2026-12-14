@@ -44,7 +44,7 @@ function DueText({ days, date, closedAt }) {
 function WorkOrderRow({ wo, kind, user, onChanged, onSign }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const link = `/clients/${wo.client_id}?tab=workorders`;
+  const link = `/bons-de-service/${wo.id}`;
   const canStart = (wo.status === 'open' || wo.status === 'assigned') && (user?.role === 'admin' || Number(wo.assigned_to) === Number(user?.id));
 
   const start = async () => {
