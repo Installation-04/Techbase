@@ -58,9 +58,9 @@ export default function GlobalSearch() {
           placeholder="Rechercher clients, équipements, contacts..."
           className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm"
         />
-        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-400">🔍</span>
+        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle">🔍</span>
         {loading && (
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-400 text-sm">...</span>
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-subtle text-sm">...</span>
         )}
       </div>
 

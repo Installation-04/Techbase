@@ -37,7 +37,7 @@ function UserModal({ onClose, onSaved, user }) {
       <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md">
         <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
           <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">{user ? 'Modifier' : 'Nouvel utilisateur'}</h3>
-          <button onClick={onClose} className="text-gray-400 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">✕</button>
+          <button onClick={onClose} className="text-fg-subtle hover:text-gray-600 dark:hover:text-gray-300">✕</button>
         </div>
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && <p className="text-red-600 dark:text-red-400 text-sm bg-red-50 dark:bg-red-900/20 p-3 rounded-lg">{error}</p>}
@@ -150,7 +150,7 @@ export default function Users() {
               <tr key={u.id} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
                 <td className="px-6 py-4 font-medium text-gray-900 dark:text-gray-100">
                   {u.name}
-                  {u.id === currentUser.id && <span className="ml-2 text-xs text-gray-400 dark:text-gray-400">(vous)</span>}
+                  {u.id === currentUser.id && <span className="ml-2 text-xs text-fg-subtle">(vous)</span>}
                 </td>
                 <td className="px-6 py-4 text-gray-600 dark:text-gray-300 text-sm">{u.email}</td>
                 <td className="px-6 py-4">
@@ -189,7 +189,7 @@ export default function Users() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className="font-semibold text-gray-900 dark:text-gray-100">{u.name}</p>
-                  {u.id === currentUser.id && <span className="text-xs text-gray-400 dark:text-gray-400">(vous)</span>}
+                  {u.id === currentUser.id && <span className="text-xs text-fg-subtle">(vous)</span>}
                   <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${roleBadge(u.role)}`}>
                     {u.role === 'admin' ? 'Admin' : 'Utilisateur'}
                   </span>

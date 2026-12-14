@@ -49,7 +49,7 @@ function Modal({ onClose, onSaved, client }) {
       <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
         <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
           <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">{client ? 'Modifier le client' : 'Nouveau client'}</h3>
-          <button onClick={onClose} className="text-gray-400 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-xl">✕</button>
+          <button onClick={onClose} className="text-fg-subtle hover:text-gray-600 dark:hover:text-gray-300 text-xl">✕</button>
         </div>
         <form onSubmit={handleSubmit} className="flex-1 overflow-auto p-6 space-y-4">
           {error && <p className="text-red-600 dark:text-red-400 text-sm bg-red-50 dark:bg-red-900/20 p-3 rounded-lg">{error}</p>}
@@ -163,7 +163,7 @@ export default function Clients() {
           <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-6 py-8 text-center text-gray-400 dark:text-gray-400">Aucun client trouvé</td>
+                <td colSpan={4} className="px-6 py-8 text-center text-fg-subtle">Aucun client trouvé</td>
               </tr>
             ) : (
               filtered.map(client => (
@@ -203,7 +203,7 @@ export default function Clients() {
       {/* Mobile card list */}
       <div className="md:hidden space-y-3">
         {filtered.length === 0 ? (
-          <div className="bg-white dark:bg-gray-900 rounded-xl p-8 text-center text-gray-400 dark:text-gray-400 shadow-sm border border-gray-100 dark:border-gray-800">
+          <div className="bg-white dark:bg-gray-900 rounded-xl p-8 text-center text-fg-subtle shadow-sm border border-gray-100 dark:border-gray-800">
             Aucun client trouvé
           </div>
         ) : (

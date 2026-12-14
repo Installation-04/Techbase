@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import axios from 'axios';
 import App from './App';
 import { AuthProvider } from './contexts/AuthContext';
+import { UIProvider } from './components/ui';
 import './index.css';
 
 axios.defaults.baseURL = import.meta.env.VITE_API_URL || '';
@@ -12,7 +13,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <App />
+        <UIProvider>
+          <App />
+        </UIProvider>
       </AuthProvider>
     </BrowserRouter>
   </React.StrictMode>

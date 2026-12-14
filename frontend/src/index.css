@@ -2,12 +2,89 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Dark mode: native widgets (date pickers, scrollbars, select menus) and form fields.
+/* ------------------------------------------------------------------------- *
+ * Design tokens. Colours are "r g b" triplets so Tailwind can add opacity
+ * (see tailwind.config.js). One set for light (:root), one for `html.dark`.
+ * Every text-on-background pair below is checked against WCAG AA (>= 4.5:1
+ * for text, >= 3:1 for component boundaries) by test/tokens.test.mjs, which
+ * parses THIS file: change a value here and the test tells you if it broke.
+ * ------------------------------------------------------------------------- */
+:root,
+.light {
+  --c-canvas: 243 244 246;          /* page background */
+  --c-surface: 255 255 255;         /* cards, fields */
+  --c-surface-raised: 255 255 255;  /* menus, dialogs (they also get a shadow) */
+  --c-surface-muted: 249 250 251;   /* table headers, nested rows */
+  --c-line: 229 231 235;            /* decorative separators */
+  --c-line-strong: 107 114 128;     /* field borders: >= 3:1 on every surface */
+  --c-fg: 17 24 39;
+  --c-fg-muted: 75 85 99;
+  --c-fg-subtle: 87 96 110;         /* hints, placeholders, timestamps (never lighter: gray-400 on white is 2.54:1) */
+  --c-on-accent: 255 255 255;       /* text on a solid primary/danger/... fill */
+  --c-focus: 29 78 216;
+
+  --c-primary: 29 78 216;  --c-primary-hover: 30 64 175;  --c-primary-soft: 219 234 254;  --c-primary-fg: 30 64 175;  --c-primary-border: 147 197 253;
+  --c-danger: 185 28 28;   --c-danger-hover: 153 27 27;   --c-danger-soft: 254 226 226;   --c-danger-fg: 153 27 27;   --c-danger-border: 252 165 165;
+  --c-warning: 180 83 9;   --c-warning-hover: 146 64 14;  --c-warning-soft: 254 243 199;  --c-warning-fg: 146 64 14;  --c-warning-border: 252 211 77;
+  --c-success: 21 128 61;  --c-success-hover: 22 101 52;  --c-success-soft: 220 252 231;  --c-success-fg: 22 101 52;  --c-success-border: 134 239 172;
+  --c-info: 3 105 161;     --c-info-hover: 7 89 133;      --c-info-soft: 224 242 254;     --c-info-fg: 7 89 133;      --c-info-border: 125 211 252;
+
+  /* Work-order status */
+  --c-status-open-bg: 243 244 246;        --c-status-open-fg: 55 65 81;        --c-status-open-border: 156 163 175;
+  --c-status-assigned-bg: 219 234 254;    --c-status-assigned-fg: 30 64 175;   --c-status-assigned-border: 147 197 253;
+  --c-status-in_progress-bg: 254 243 199; --c-status-in_progress-fg: 146 64 14; --c-status-in_progress-border: 252 211 77;
+  --c-status-done-bg: 220 252 231;        --c-status-done-fg: 22 101 52;       --c-status-done-border: 134 239 172;
+  --c-status-cancelled-bg: 254 226 226;   --c-status-cancelled-fg: 153 27 27;  --c-status-cancelled-border: 252 165 165;
+  /* Priority */
+  --c-priority-low-bg: 243 244 246;       --c-priority-low-fg: 55 65 81;       --c-priority-low-border: 156 163 175;
+  --c-priority-medium-bg: 219 234 254;    --c-priority-medium-fg: 30 64 175;   --c-priority-medium-border: 147 197 253;
+  --c-priority-high-bg: 255 237 213;      --c-priority-high-fg: 154 52 18;     --c-priority-high-border: 253 186 116;
+  --c-priority-urgent-bg: 254 226 226;    --c-priority-urgent-fg: 153 27 27;   --c-priority-urgent-border: 252 165 165;
+
+  /* Spacing scale on a 4 px grid (Tailwind's own: p-1 = 4 px ... p-8 = 32 px); for hand-written CSS. */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px;
+  --touch-min: 44px;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+/* `.dark` on any element re-themes its subtree (the /ui-kit page uses it for a side-by-side preview). */
+.dark {
+  --c-canvas: 3 7 18;
+  --c-surface: 17 24 39;
+  --c-surface-raised: 31 41 55;
+  --c-surface-muted: 22 30 44;
+  --c-line: 55 65 81;
+  --c-line-strong: 156 163 175;
+  --c-fg: 243 244 246;
+  --c-fg-muted: 156 163 175;
+  --c-fg-subtle: 156 163 175;
+  --c-on-accent: 255 255 255;
+  --c-focus: 147 197 253;
+
+  --c-primary: 37 99 235;  --c-primary-hover: 29 78 216;  --c-primary-soft: 30 58 138;   --c-primary-fg: 191 219 254;  --c-primary-border: 59 130 246;
+  --c-danger: 220 38 38;   --c-danger-hover: 185 28 28;   --c-danger-soft: 127 29 29;    --c-danger-fg: 254 202 202;   --c-danger-border: 239 68 68;
+  --c-warning: 180 83 9;   --c-warning-hover: 146 64 14;  --c-warning-soft: 120 53 15;   --c-warning-fg: 253 230 138;  --c-warning-border: 217 119 6;
+  --c-success: 21 128 61;  --c-success-hover: 22 101 52;  --c-success-soft: 20 83 45;    --c-success-fg: 187 247 208;  --c-success-border: 34 197 94;
+  --c-info: 3 105 161;     --c-info-hover: 7 89 133;      --c-info-soft: 12 74 110;      --c-info-fg: 186 230 253;     --c-info-border: 56 189 248;
+
+  --c-status-open-bg: 31 41 55;           --c-status-open-fg: 229 231 235;     --c-status-open-border: 107 114 128;
+  --c-status-assigned-bg: 23 37 84;       --c-status-assigned-fg: 191 219 254; --c-status-assigned-border: 59 130 246;
+  --c-status-in_progress-bg: 69 26 3;     --c-status-in_progress-fg: 253 230 138; --c-status-in_progress-border: 217 119 6;
+  --c-status-done-bg: 5 46 22;            --c-status-done-fg: 187 247 208;     --c-status-done-border: 34 197 94;
+  --c-status-cancelled-bg: 69 10 10;      --c-status-cancelled-fg: 254 202 202; --c-status-cancelled-border: 239 68 68;
+  --c-priority-low-bg: 31 41 55;          --c-priority-low-fg: 229 231 235;    --c-priority-low-border: 107 114 128;
+  --c-priority-medium-bg: 23 37 84;       --c-priority-medium-fg: 191 219 254; --c-priority-medium-border: 59 130 246;
+  --c-priority-high-bg: 67 20 7;          --c-priority-high-fg: 254 215 170;   --c-priority-high-border: 249 115 22;
+  --c-priority-urgent-bg: 69 10 10;       --c-priority-urgent-fg: 254 202 202; --c-priority-urgent-border: 239 68 68;
+}
+
+/* Dark mode for the existing pages (raw Tailwind classes): native widgets (date pickers,
+   scrollbars, select menus) and form fields.
    :where() keeps the specificity at zero, so any utility class on a field still wins. */
 @layer base {
-  html.dark {
-    color-scheme: dark;
-  }
   :where(.dark) :where(input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']), select, textarea) {
     background-color: theme('colors.gray.800');
     color: theme('colors.gray.100');
@@ -15,5 +92,94 @@
   }
   :where(.dark) :where(input, textarea)::placeholder {
     color: theme('colors.gray.400');
+  }
+
+  /* One visible focus ring everywhere, for keyboard users only (:focus-visible). */
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-focus));
+    outline-offset: 2px;
+  }
+  /* The skip link moves focus to <main>; the ring around the whole page would only be noise. */
+  main:focus,
+  main:focus-visible {
+    outline: none;
+  }
+  body {
+    background-color: rgb(var(--c-canvas));
+    color: rgb(var(--c-fg));
+  }
+}
+
+@layer components {
+  /* "Aller au contenu": hidden until a keyboard user tabs to it. */
+  .skip-link {
+    position: absolute;
+    left: 0.5rem;
+    top: 0.5rem;
+    z-index: 100;
+    transform: translateY(-200%);
+    padding: 0.625rem 1rem;
+    border-radius: theme('borderRadius.control');
+    background-color: rgb(var(--c-primary));
+    color: rgb(var(--c-on-accent));
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .skip-link:focus {
+    transform: none;
+  }
+
+  /* Minimum touch target (44 px). Usable on any control: <a class="touch-target">. */
+  .touch-target {
+    min-height: var(--touch-min);
+    min-width: var(--touch-min);
+  }
+
+  /* Text field (Input, Select, Textarea in components/ui). 16 px on a phone so iOS does not zoom. */
+  .ui-field {
+    display: block;
+    width: 100%;
+    min-height: var(--touch-min);
+    padding: 0.5rem 0.75rem;
+    border-radius: theme('borderRadius.control');
+    border: 1px solid rgb(var(--c-line-strong));
+    background-color: rgb(var(--c-surface));
+    color: rgb(var(--c-fg));
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+  @media (min-width: 768px) {
+    .ui-field {
+      min-height: 2.5rem;
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+    }
+  }
+  .ui-field::placeholder {
+    color: rgb(var(--c-fg-subtle));
+  }
+  .ui-field:disabled {
+    background-color: rgb(var(--c-surface-muted));
+    color: rgb(var(--c-fg-muted));
+    cursor: not-allowed;
+  }
+  .ui-field[aria-invalid='true'] {
+    border-color: rgb(var(--c-danger));
+    box-shadow: inset 0 0 0 1px rgb(var(--c-danger));
+  }
+}
+
+/* Existing pages: inputs below 16 px make iOS Safari zoom the page on focus. */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none;
   }
 }

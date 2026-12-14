@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { formatDateTime } from '../lib/format.mjs';
 
 export default function NotificationBell({ dark = false }) {
   const [open, setOpen] = useState(false);
@@ -60,7 +61,7 @@ export default function NotificationBell({ dark = false }) {
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
         </svg>
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[10px] rounded-full min-w-[16px] h-4 flex items-center justify-center px-1">
+          <span className="absolute -top-0.5 -right-0.5 bg-red-600 text-white text-[11px] rounded-full min-w-[16px] h-4 flex items-center justify-center px-1">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -76,7 +77,7 @@ export default function NotificationBell({ dark = false }) {
           </div>
           <div className="overflow-y-auto flex-1">
             {items.length === 0 ? (
-              <p className="text-center text-gray-400 dark:text-gray-400 text-sm py-8">Aucune notification</p>
+              <p className="text-center text-fg-subtle text-sm py-8">Aucune notification</p>
             ) : (
               items.map(item => (
                 <button
@@ -85,7 +86,7 @@ export default function NotificationBell({ dark = false }) {
                   className={`w-full text-left px-4 py-3 border-b border-gray-50 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors ${!item.read ? 'bg-blue-50/50 dark:bg-blue-900/10' : ''}`}
                 >
                   <p className={`text-sm ${!item.read ? 'font-medium text-gray-900 dark:text-gray-100' : 'text-gray-600 dark:text-gray-300'}`}>{item.message}</p>
-                  <p className="text-xs text-gray-400 dark:text-gray-400 mt-1">{new Date(item.created_at).toLocaleString('fr-FR')}</p>
+                  <p className="text-xs text-fg-subtle mt-1">{formatDateTime(item.created_at)}</p>
                 </button>
               ))
             )}

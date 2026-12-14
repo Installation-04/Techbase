@@ -2,20 +2,12 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { formatDate } from '../lib/dates.mjs';
+import { STATUS_ORDER, STATUS_LABELS, STATUS_META, PRIORITY_ORDER, PRIORITY_LABELS, PRIORITY_META } from '../lib/status.mjs';
 import ServiceReportModal from '../components/ServiceReportModal';
 import { useAuth } from '../contexts/AuthContext';
 
-const STATUS_LABELS = { open: 'Ouvert', assigned: 'Assigné', in_progress: 'En cours', done: 'Terminé', cancelled: 'Annulé' };
-const STATUS_ORDER = ['open', 'assigned', 'in_progress', 'done', 'cancelled'];
-const STATUS_COLORS = {
-  open: 'border-gray-300 dark:border-gray-600',
-  assigned: 'border-blue-300 dark:border-blue-700',
-  in_progress: 'border-amber-300 dark:border-amber-700',
-  done: 'border-green-300 dark:border-green-800',
-  cancelled: 'border-red-300 dark:border-red-800',
-};
-const PRIORITY_LABELS = { low: 'Basse', medium: 'Moyenne', high: 'Haute', urgent: 'Urgente' };
-const PRIORITY_COLORS = { low: 'text-gray-500 dark:text-gray-400', medium: 'text-blue-600 dark:text-blue-400', high: 'text-orange-600 dark:text-orange-400', urgent: 'text-red-600 dark:text-red-400 font-semibold' };
+const STATUS_COLORS = Object.fromEntries(STATUS_ORDER.map((st) => [st, STATUS_META[st].border]));
+const PRIORITY_COLORS = Object.fromEntries(PRIORITY_ORDER.map((p) => [p, PRIORITY_META[p].text]));
 
 function NewWorkOrderModal({ clients, users, onClose, onCreated }) {
   const [form, setForm] = useState({ priority: 'medium', client_id: clients[0]?.id || '' });
@@ -49,7 +41,7 @@ function NewWorkOrderModal({ clients, users, onClose, onCreated }) {
       <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
         <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
           <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Nouveau bon de service</h3>
-          <button onClick={onClose} className="text-gray-400 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">✕</button>
+          <button onClick={onClose} className="text-fg-subtle hover:text-gray-600 dark:hover:text-gray-300">✕</button>
         </div>
         <form onSubmit={handleSubmit} className="flex-1 overflow-auto p-6 space-y-4">
           {error && <p className="text-red-600 dark:text-red-400 text-sm bg-red-50 dark:bg-red-900/20 p-3 rounded-lg">{error}</p>}
@@ -216,16 +208,16 @@ export default function WorkOrders() {
           <div key={status} className={`bg-gray-50 dark:bg-gray-800/50 rounded-xl border-t-4 ${STATUS_COLORS[status]} p-3 min-h-[200px]`}>
             <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3 flex items-center justify-between">
               {STATUS_LABELS[status]}
-              <span className="text-xs font-normal text-gray-400 dark:text-gray-400">{grouped[status].length}</span>
+              <span className="text-xs font-normal text-fg-subtle">{grouped[status].length}</span>
             </h3>
             <div className="space-y-2">
               {grouped[status].map(item => (
                 <div key={item.id} className="bg-white dark:bg-gray-900 rounded-lg border border-gray-100 dark:border-gray-800 p-3 shadow-sm">
                   <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{item.title}</p>
-                  <Link to={`/clients/${item.client_id}`} className="text-xs text-blue-500 dark:text-blue-400 hover:underline">{item.client_name}</Link>
+                  <Link to={`/clients/${item.client_id}`} className="text-xs text-blue-700 dark:text-blue-400 hover:underline">{item.client_name}</Link>
                   <p className={`text-xs mt-1 ${PRIORITY_COLORS[item.priority]}`}>{PRIORITY_LABELS[item.priority]}</p>
                   {item.assigned_to_name && <p className="text-xs text-gray-500 dark:text-gray-400">👤 {item.assigned_to_name}</p>}
-                  {item.due_date && <p className="text-xs text-gray-400 dark:text-gray-400">📅 {formatDate(item.due_date)}</p>}
+                  {item.due_date && <p className="text-xs text-fg-subtle">📅 {formatDate(item.due_date)}</p>}
                   <select
                     value={item.status}
                     onChange={e => updateStatus(item, e.target.value)}

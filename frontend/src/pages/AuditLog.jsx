@@ -95,7 +95,7 @@ export default function AuditLog() {
             {data?.rows.map(r => (
               <tr key={r.id} className="border-b border-gray-50 dark:border-gray-800 last:border-0 align-top">
                 <td className="px-3 py-2 whitespace-nowrap text-gray-600 dark:text-gray-300">{formatWhen(r.created_at)}</td>
-                <td className="px-3 py-2 text-gray-900 dark:text-gray-100 break-all">{r.user_email || <span className="text-gray-400">Système</span>}</td>
+                <td className="px-3 py-2 text-gray-900 dark:text-gray-100 break-all">{r.user_email || <span className="text-fg-subtle">Système</span>}</td>
                 <td className="px-3 py-2 whitespace-nowrap">
                   <span title={r.action} className={`text-xs font-medium px-2 py-0.5 rounded-full ${TONES[actionTone(r.action)]}`}>{actionLabel(r.action)}</span>
                 </td>
@@ -104,7 +104,7 @@ export default function AuditLog() {
               </tr>
             ))}
             {data && data.rows.length === 0 && (
-              <tr><td colSpan={5} className="px-3 py-8 text-center text-gray-400">Aucune entrée</td></tr>
+              <tr><td colSpan={5} className="px-3 py-8 text-center text-fg-subtle">Aucune entrée</td></tr>
             )}
             {!data && !error && (
               <tr><td colSpan={5} className="px-3 py-8 text-center text-gray-500 dark:text-gray-400">Chargement…</td></tr>

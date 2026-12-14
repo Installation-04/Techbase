@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { formatInstantDate } from '../lib/format.mjs';
 
 export default function Procedures() {
   const [procedures, setProcedures] = useState([]);
@@ -39,7 +40,7 @@ export default function Procedures() {
 
       <div className="space-y-3">
         {filtered.length === 0 ? (
-          <div className="bg-white dark:bg-gray-900 rounded-xl p-8 text-center text-gray-400 dark:text-gray-400 shadow-sm border border-gray-100 dark:border-gray-800">
+          <div className="bg-white dark:bg-gray-900 rounded-xl p-8 text-center text-fg-subtle shadow-sm border border-gray-100 dark:border-gray-800">
             Aucune procédure trouvée
           </div>
         ) : (
@@ -62,8 +63,8 @@ export default function Procedures() {
                     <p className="text-sm text-gray-500 dark:text-gray-400 mt-2 line-clamp-2">{proc.content}</p>
                   )}
                 </div>
-                <span className="text-gray-400 dark:text-gray-400 text-sm whitespace-nowrap">
-                  {new Date(proc.created_at).toLocaleDateString('fr-FR')}
+                <span className="text-fg-subtle text-sm whitespace-nowrap">
+                  {formatInstantDate(proc.created_at)}
                 </span>
               </div>
             </div>
