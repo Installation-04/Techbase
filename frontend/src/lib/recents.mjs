@@ -11,7 +11,7 @@ export const recentsKey = (userId) => `techibase:recents:${userId ?? 'anon'}`;
 export function recentTo(item) {
   if (item.to) return item.to;
   if (item.type === 'client') return `/clients/${item.id}`;
-  return `/work-orders?id=${item.id}`;
+  return `/bons-de-service/${item.id}`;
 }
 
 const RECENT_ICONS = { client: 'users', work_order: 'wrench' };

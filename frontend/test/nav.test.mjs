@@ -103,7 +103,7 @@ test('a query shows matching commands then API results grouped, and hides empty 
   assert.deepEqual(sections.map((s) => s.id), ['clients', 'work-orders', 'equipment'].filter((id) => sections.some((s) => s.id === id)));
   assert.deepEqual(sections.map((s) => s.id), ['clients', 'work-orders', 'equipment']);
   const wo = sections.find((s) => s.id === 'work-orders').items[0];
-  assert.equal(wo.to, '/work-orders?id=41');
+  assert.equal(wo.to, '/bons-de-service/41');
   assert.match(wo.hint, /#41 · Garage Tremblay · En cours/);
   assert.equal(sections.find((s) => s.id === 'equipment').items[0].to, '/clients/3?tab=equipment');
   // matching command + results together
@@ -166,7 +166,7 @@ test('recents: stored per user, tolerant of blocked storage', () => {
   assert.equal(writeRecents(blocked, 7, []), false);
   assert.deepEqual(removeRecent(readRecents(storage, 7), 'client', 5), []);
   assert.equal(recentTo({ type: 'client', id: 5 }), '/clients/5');
-  assert.equal(recentTo({ type: 'work_order', id: 6 }), '/work-orders?id=6');
+  assert.equal(recentTo({ type: 'work_order', id: 6 }), '/bons-de-service/6');
 });
 
 // ---- keyboard shortcuts ------------------------------------------------------------------------------

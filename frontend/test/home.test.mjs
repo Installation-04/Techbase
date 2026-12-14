@@ -47,9 +47,9 @@ test('the watch list puts danger first', () => {
 });
 
 test('KPI links carry the filter parameters', () => {
-  assert.equal(kpiLinks('all').overdue, '/work-orders?overdue=1');
-  assert.equal(kpiLinks('mine').overdue, '/work-orders?overdue=1&assigned=me');
-  assert.equal(kpiLinks('all').active, '/work-orders?status=open,assigned,in_progress');
+  assert.equal(kpiLinks('all').overdue, '/work-orders?retard=1');
+  assert.equal(kpiLinks('mine').overdue, '/work-orders?retard=1&assigne=me');
+  assert.equal(kpiLinks('all').active, '/work-orders?statut=open,assigned,in_progress');
 });
 
 test('the chart covers six months ending this month, across a year boundary', () => {

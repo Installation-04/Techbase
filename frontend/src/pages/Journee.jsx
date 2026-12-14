@@ -159,7 +159,7 @@ function WorkOrderCard({ wo, onChanged, onReport }) {
             Rapport
           </Button>
         )}
-        <Button as={Link} to={`/clients/${wo.client_id}?tab=workorders`} variant="ghost" size="lg" iconRight="chevron-right" aria-label={`Détails de « ${wo.title} »`}>
+        <Button as={Link} to={`/bons-de-service/${wo.id}`} variant="ghost" size="lg" iconRight="chevron-right" aria-label={`Détails de « ${wo.title} »`}>
           Détails
         </Button>
       </div>

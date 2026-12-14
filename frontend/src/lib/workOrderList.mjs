@@ -12,9 +12,9 @@ export const SORTS = {
 };
 export const DEFAULT_SORT = 'echeance';
 
-export const EMPTY_FILTERS = { statuses: [], priority: '', assignee: '', overdue: false, q: '', sort: DEFAULT_SORT, view: '' };
+export const EMPTY_FILTERS = { statuses: [], priority: '', assignee: '', overdue: false, today: false, q: '', sort: DEFAULT_SORT, view: '' };
 
-// ?statut=open,in_progress&priorite=urgent&assigne=me|none|12&retard=1&q=texte&tri=priorite&vue=liste|colonnes
+// ?statut=open,in_progress&priorite=urgent&assigne=me|none|12&retard=1&jour=1&q=texte&tri=priorite&vue=liste|colonnes
 export function parseListParams(params) {
   const get = (k) => (typeof params.get === 'function' ? params.get(k) : params[k]) || '';
   const statuses = get('statut').split(',').map((s) => s.trim()).filter((s) => STATUS_ORDER.includes(s));
@@ -28,6 +28,7 @@ export function parseListParams(params) {
     priority,
     assignee,
     overdue: ['1', 'true', 'oui'].includes(get('retard')),
+    today: ['1', 'true', 'oui'].includes(get('jour')),
     q: get('q').slice(0, 100),
     sort,
     view,
@@ -42,13 +43,14 @@ export function buildListParams(filters) {
   if (f.priority) p.set('priorite', f.priority);
   if (f.assignee) p.set('assigne', f.assignee);
   if (f.overdue) p.set('retard', '1');
+  if (f.today) p.set('jour', '1');
   if (f.q.trim()) p.set('q', f.q.trim());
   if (f.sort && f.sort !== DEFAULT_SORT) p.set('tri', f.sort);
   if (f.view) p.set('vue', f.view);
   return p;
 }
 
-export const hasActiveFilters = (f) => f.statuses.length > 0 || !!f.priority || !!f.assignee || f.overdue || !!f.q.trim();
+export const hasActiveFilters = (f) => f.statuses.length > 0 || !!f.priority || !!f.assignee || f.overdue || f.today || !!f.q.trim();
 
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -61,6 +63,7 @@ export function filterWorkOrders(items, filters, { userId, today = todayLocal() 
     if (filters.assignee === 'none' && wo.assigned_to != null) return false;
     if (/^\d+$/.test(filters.assignee) && String(wo.assigned_to) !== filters.assignee) return false;
     if (filters.overdue && !isOverdue(wo.status, (wo.due_date || '').slice(0, 10), today)) return false;
+    if (filters.today && (wo.due_date || '').slice(0, 10) !== today) return false;
     if (q) {
       const hay = norm([wo.title, wo.client_name, wo.equipment_name, wo.assigned_to_name, wo.description].filter(Boolean).join(' '));
       if (!hay.includes(q)) return false;
