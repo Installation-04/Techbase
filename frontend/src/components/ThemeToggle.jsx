@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { THEME_KEY, PREFERENCE_LABELS, normalizePreference, resolveTheme, nextPreference } from '../lib/theme.mjs';
+import Icon from './ui/Icon';
 
-const ICONS = { system: '🖥️', light: '☀️', dark: '🌙' };
+const ICONS = { system: 'monitor', light: 'sun', dark: 'moon' };
 const CHANGE_EVENT = 'techibase-theme-change';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
@@ -18,9 +19,27 @@ function applyTheme(preference) {
   document.documentElement.classList.toggle('dark', dark);
 }
 
-// Cycles Automatique -> Clair -> Sombre. Several toggles can be mounted at once (the
-// desktop and the phone header), so they stay in sync through a window event.
-export default function ThemeToggle({ onDark = false }) {
+// Moves to the next preference (Automatique -> Clair -> Sombre). Callable from anywhere (the command
+// palette, the "Plus" sheet): every mounted ThemeToggle picks the change up through a window event.
+// Returns the new preference.
+export function cycleTheme() {
+  const next = nextPreference(readPreference());
+  try {
+    if (next === 'system') localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, next);
+  } catch {
+    /* storage blocked: the choice lasts until the page is reloaded */
+  }
+  applyTheme(next);
+  window.dispatchEvent(new Event(CHANGE_EVENT));
+  return next;
+}
+
+export { PREFERENCE_LABELS };
+
+// Several toggles can be mounted at once (the header, the "Plus" sheet), so they stay in sync through a window event.
+// `showLabel` renders a full-width row (« Thème : Sombre ») instead of the compact icon button.
+export default function ThemeToggle({ showLabel = false, className = '' }) {
   const [preference, setPreference] = useState(readPreference);
 
   useEffect(() => {
@@ -38,32 +57,32 @@ export default function ThemeToggle({ onDark = false }) {
     return () => window.removeEventListener(CHANGE_EVENT, sync);
   }, []);
 
-  const change = () => {
-    const next = nextPreference(preference);
-    try {
-      if (next === 'system') localStorage.removeItem(THEME_KEY);
-      else localStorage.setItem(THEME_KEY, next);
-    } catch {
-      /* storage blocked: the choice lasts until the page is reloaded */
-    }
-    setPreference(next);
-    window.dispatchEvent(new Event(CHANGE_EVENT));
-  };
+  const label = `Thème : ${PREFERENCE_LABELS[preference]}. Activer pour changer.`;
 
-  const label = `Thème : ${PREFERENCE_LABELS[preference]}. Cliquer pour changer.`;
-  const colors = onDark
-    ? 'text-gray-300 hover:text-white hover:bg-gray-800'
-    : 'text-gray-500 hover:text-gray-700 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-gray-800';
+  if (showLabel) {
+    return (
+      <button
+        type="button"
+        onClick={cycleTheme}
+        aria-label={label}
+        className={`flex w-full items-center gap-3 rounded-control px-3 min-h-[48px] text-left text-fg hover:bg-surface-muted ${className}`}
+      >
+        <Icon name={ICONS[preference]} size={20} className="text-fg-muted" />
+        <span className="flex-1">Thème</span>
+        <span className="text-sm text-fg-muted">{PREFERENCE_LABELS[preference]}</span>
+      </button>
+    );
+  }
 
   return (
     <button
       type="button"
-      onClick={change}
+      onClick={cycleTheme}
       title={label}
       aria-label={label}
-      className={`p-2 rounded-lg transition-colors text-lg leading-none ${colors}`}
+      className={`inline-flex items-center justify-center min-h-touch min-w-touch rounded-control text-fg-muted hover:text-fg hover:bg-surface-muted ${className}`}
     >
-      <span aria-hidden="true">{ICONS[preference]}</span>
+      <Icon name={ICONS[preference]} size={20} />
     </button>
   );
 }

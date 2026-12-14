@@ -1,25 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import SignaturePad from './SignaturePad';
-import { parseDuration, formatDuration, SIGNATURE_MAX_BYTES, signatureDataUrlBytes } from '../lib/serviceReport.mjs';
+import { Modal, FormField, Input, Textarea, Button, Skeleton, useConfirm } from './ui';
+import { errorMessage } from '../lib/errors.mjs';
+import {
+  parseDuration, formatDuration, SIGNATURE_MAX_BYTES, signatureDataUrlBytes, attachBlockedReason, savingErasesSignature,
+} from '../lib/serviceReport.mjs';
 
-const inputCls = 'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm';
-const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1';
-
+// Rapport d'intervention: a full-screen sheet on a phone (the footer stays in reach, errors appear
+// in the dialog's own alert zone), a regular dialog on a desktop.
 export default function ServiceReportModal({ workOrder, onClose }) {
+  const confirm = useConfirm();
   const [form, setForm] = useState({ work_done: '', parts_used: '', duration: '', observations: '', signer_name: '' });
   const [report, setReport] = useState(null);
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [padEmpty, setPadEmpty] = useState(true);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const pad = useRef(null);
+  const base = `/api/work-orders/${workOrder.id}/service-report`;
 
-  useEffect(() => {
-    axios.get(`/api/work-orders/${workOrder.id}/service-report`)
-      .then(res => {
+  const load = () => {
+    setLoaded(false);
+    setLoadFailed(false);
+    setError('');
+    axios.get(base)
+      .then((res) => {
         const r = res.data;
         setReport(r);
         if (r) {
@@ -31,41 +41,67 @@ export default function ServiceReportModal({ workOrder, onClose }) {
             signer_name: r.signer_name || '',
           });
         }
+        setLoaded(true);
       })
-      .catch(err => setError(err.response?.data?.error || 'Erreur de chargement'))
-      .finally(() => setLoaded(true));
-  }, [workOrder.id]);
+      .catch((err) => {
+        setLoadFailed(true);
+        setError(errorMessage(err, 'Impossible de charger le rapport'));
+        setLoaded(true);
+      });
+  };
+  useEffect(load, [workOrder.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const set = (k) => (e) => { setDirty(true); setForm(f => ({ ...f, [k]: e.target.value })); };
-  const base = `/api/work-orders/${workOrder.id}/service-report`;
+  const set = (k) => (e) => {
+    setDirty(true);
+    setInfo('');
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+  };
 
-  // Saving drops an existing signature when no new one is drawn (it covers the
-  // report's content). So when nothing changed since the last load/save,
-  // "Télécharger" and "Joindre" must reuse the stored report instead of
-  // re-saving it unsigned.
+  const erases = savingErasesSignature({ stored: report, dirty, padEmpty });
+  const blocked = attachBlockedReason({ stored: report, dirty, padEmpty, signerName: form.signer_name, duration: form.duration });
+
+  const validateDuration = () => {
+    const bad = form.duration.trim() && parseDuration(form.duration) === null;
+    setFieldErrors((e) => ({ ...e, duration: bad ? 'Durée non reconnue (exemples : 1h30, 45 min)' : undefined }));
+    return !bad;
+  };
+  const validateSigner = () => {
+    const bad = !padEmpty && !form.signer_name.trim();
+    setFieldErrors((e) => ({ ...e, signer_name: bad ? 'Indiquez le nom de la personne qui signe' : undefined }));
+    return !bad;
+  };
+
+  // Saving drops an existing signature when no new one is drawn (it covers the report's content).
+  // Nothing changed since the last load/save: "Télécharger" and "Joindre" reuse the stored report.
+  // Returns the saved report, or null (the reason is in `error`).
   const save = async () => {
     setError('');
     setInfo('');
     if (report && !dirty && padEmpty) return report;
-    const minutes = parseDuration(form.duration);
-    if (form.duration.trim() && minutes === null) {
-      setError('Durée non reconnue (exemples : 1h30, 45 min)');
+    if (!validateDuration() || !validateSigner()) {
+      setError('Corrigez les champs en rouge avant de continuer.');
       return null;
+    }
+    if (erases) {
+      const ok = await confirm({
+        title: 'Effacer la signature ?',
+        description: 'Modifier le rapport efface la signature, il faudra la refaire.',
+        confirmLabel: 'Enregistrer et effacer la signature',
+        cancelLabel: 'Revenir au rapport',
+        tone: 'danger',
+      });
+      if (!ok) return null;
     }
     const body = {
       work_done: form.work_done,
       parts_used: form.parts_used,
       observations: form.observations,
-      time_spent_minutes: minutes,
+      time_spent_minutes: parseDuration(form.duration),
     };
     if (!padEmpty) {
       const signature = pad.current.toDataURL();
       if (signatureDataUrlBytes(signature) > SIGNATURE_MAX_BYTES) {
-        setError('Signature trop volumineuse, effacez et recommencez avec un tracé plus simple');
-        return null;
-      }
-      if (!form.signer_name.trim()) {
-        setError('Indiquez le nom du signataire');
+        setError('Signature trop volumineuse : effacez-la et recommencez avec un tracé plus simple.');
         return null;
       }
       body.signature = signature;
@@ -79,21 +115,26 @@ export default function ServiceReportModal({ workOrder, onClose }) {
       pad.current?.clear();
       return res.data;
     } catch (err) {
-      setError(err.response?.data?.error || 'Erreur');
+      setError(errorMessage(err, "Le rapport n'a pas pu être enregistré"));
       return null;
     } finally {
       setBusy(false);
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (e) => {
+    e?.preventDefault?.();
     const r = await save();
-    if (r) setInfo(r.has_signature ? 'Rapport enregistré et signé.' : 'Rapport enregistré (non signé).');
+    if (r) {
+      const text = r.has_signature ? 'Rapport enregistré et signé' : 'Rapport enregistré (non signé)';
+      setInfo(text);
+    }
   };
 
   const handleDownload = async () => {
     const r = await save();
     if (!r) return;
+    setBusy(true);
     try {
       const res = await axios.get(`${base}/pdf`, { responseType: 'blob' });
       const url = URL.createObjectURL(res.data);
@@ -103,7 +144,9 @@ export default function ServiceReportModal({ workOrder, onClose }) {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err.response?.status === 501 ? "La génération de PDF n'est pas disponible sur ce déploiement" : 'Erreur lors de la génération du PDF');
+      setError(err.response?.status === 501 ? "La génération de PDF n'est pas disponible sur ce déploiement" : 'Le PDF n’a pas pu être généré. Réessayez.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -111,80 +154,109 @@ export default function ServiceReportModal({ workOrder, onClose }) {
     const r = await save();
     if (!r) return;
     if (!r.has_signature) {
-      setError('Le rapport doit être signé avant d\'être joint au dossier du client');
+      setError('Le rapport doit être signé avant d’être joint au dossier du client.');
       return;
     }
     setBusy(true);
     try {
       await axios.post(`${base}/attach`);
-      setInfo('PDF joint aux documents du client.');
+      setInfo('PDF joint aux documents du client');
     } catch (err) {
-      setError(err.response?.data?.error || 'Erreur');
+      setError(errorMessage(err, 'Le PDF n’a pas pu être joint'));
     } finally {
       setBusy(false);
     }
   };
 
-  return (
-    <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 sm:p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-lg max-h-[95vh] flex flex-col">
-        <div className="px-4 sm:px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-          <div className="min-w-0">
-            <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Rapport d'intervention</h3>
-            <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{workOrder.title} · {workOrder.client_name}</p>
-          </div>
-          <button onClick={onClose} aria-label="Fermer" className="text-fg-subtle hover:text-gray-600 dark:hover:text-gray-300 p-2">✕</button>
-        </div>
+  const requestClose = async () => {
+    if (dirty || !padEmpty) {
+      const ok = await confirm({
+        title: 'Fermer sans enregistrer ?',
+        description: 'Les modifications du rapport et la signature en cours seront perdues.',
+        confirmLabel: 'Fermer sans enregistrer',
+        cancelLabel: 'Continuer',
+        tone: 'danger',
+      });
+      if (!ok) return;
+    }
+    onClose();
+  };
 
-        <div className="flex-1 overflow-auto p-4 sm:p-6 space-y-4">
-          {error && <p className="text-red-600 dark:text-red-400 text-sm bg-red-50 dark:bg-red-900/20 p-3 rounded-lg">{error}</p>}
-          {info && <p className="text-green-700 dark:text-green-400 text-sm bg-green-50 dark:bg-green-900/20 p-3 rounded-lg">{info}</p>}
-          {!loaded && <p className="text-sm text-gray-500 dark:text-gray-400">Chargement…</p>}
-
-          <div>
-            <label htmlFor="sr-work_done" className={labelCls}>Travaux effectués</label>
-            <textarea id="sr-work_done" rows={4} maxLength={10000} value={form.work_done} onChange={set('work_done')} className={inputCls} />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="sr-parts_used" className={labelCls}>Pièces utilisées</label>
-              <textarea id="sr-parts_used" rows={2} maxLength={5000} value={form.parts_used} onChange={set('parts_used')} className={inputCls} />
-            </div>
-            <div>
-              <label htmlFor="sr-duration" className={labelCls}>Temps passé</label>
-              <input id="sr-duration" value={form.duration} onChange={set('duration')} placeholder="ex. 1h30" className={inputCls} />
-            </div>
-          </div>
-          <div>
-            <label htmlFor="sr-observations" className={labelCls}>Observations</label>
-            <textarea id="sr-observations" rows={3} maxLength={10000} value={form.observations} onChange={set('observations')} className={inputCls} />
-          </div>
-
-          <div className="border-t border-gray-100 dark:border-gray-800 pt-4">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-200">Signature du client</span>
-              <button type="button" onClick={() => pad.current?.clear()} className="text-xs text-blue-600 dark:text-blue-400 hover:underline p-1">Effacer</button>
-            </div>
-            {report?.has_signature && padEmpty && (
-              <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
-                Signé par {report.signer_name}. Enregistrer sans nouvelle signature retire cette signature : elle porte sur le contenu du rapport.
-              </p>
-            )}
-            <SignaturePad ref={pad} onChange={setPadEmpty} />
-            <p className="text-xs text-fg-subtle mt-1">Faites signer le client avec le doigt ou la souris.</p>
-            <div className="mt-3">
-              <label htmlFor="sr-signer_name" className={labelCls}>Nom du signataire</label>
-              <input id="sr-signer_name" value={form.signer_name} onChange={set('signer_name')} maxLength={255} className={inputCls} />
-            </div>
-          </div>
-        </div>
-
-        <div className="px-4 sm:px-6 py-4 border-t border-gray-100 dark:border-gray-800 flex flex-wrap gap-2">
-          <button onClick={handleSave} disabled={busy} className="flex-1 min-w-[8rem] py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm">Enregistrer</button>
-          <button onClick={handleDownload} disabled={busy} className="flex-1 min-w-[8rem] py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 text-sm">Télécharger le PDF</button>
-          <button onClick={handleAttach} disabled={busy} className="flex-1 min-w-[8rem] py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 text-sm">Joindre au client</button>
-        </div>
+  const footer = (
+    <div className="flex w-full flex-col gap-2">
+      {info && <p role="status" className="rounded-control border border-success-border bg-success-soft px-3 py-2 text-sm font-medium text-success-fg">{info}</p>}
+      {blocked && loaded && !loadFailed && (
+        <p className="text-sm text-fg-muted" id="sr-attach-reason">{blocked}</p>
+      )}
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+        <Button type="button" variant="secondary" onClick={handleDownload} disabled={busy || !loaded || loadFailed}>Télécharger le PDF</Button>
+        <Button
+          type="button" variant="secondary" onClick={handleAttach}
+          disabled={busy || !loaded || loadFailed || !!blocked}
+          aria-describedby={blocked ? 'sr-attach-reason' : undefined}
+        >
+          Joindre au dossier
+        </Button>
+        <Button type="submit" loading={busy} disabled={!loaded || loadFailed} className="max-sm:order-first max-sm:col-span-2">Enregistrer</Button>
       </div>
     </div>
+  );
+
+  return (
+    <Modal
+      title="Rapport d’intervention"
+      description={`${workOrder.title} · ${workOrder.client_name}`}
+      onClose={requestClose}
+      dismissible={!busy}
+      onSubmit={handleSave}
+      error={error}
+      footer={footer}
+      size="lg"
+      className="max-sm:h-[100dvh] max-sm:max-h-none max-sm:rounded-none max-sm:border-0"
+    >
+      {!loaded && (
+        <div role="status" className="space-y-3">
+          <span className="sr-only">Chargement du rapport…</span>
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+        </div>
+      )}
+      {loadFailed && (
+        <Button variant="secondary" icon="refresh" onClick={load}>Réessayer</Button>
+      )}
+      {loaded && !loadFailed && (
+        <div className="space-y-4">
+          <FormField label="Travaux effectués">
+            <Textarea rows={4} maxLength={10000} value={form.work_done} onChange={set('work_done')} />
+          </FormField>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField label="Pièces utilisées">
+              <Textarea rows={2} maxLength={5000} value={form.parts_used} onChange={set('parts_used')} />
+            </FormField>
+            <FormField label="Temps passé" hint="Exemples : 1h30, 45 min" error={fieldErrors.duration}>
+              <Input value={form.duration} onChange={set('duration')} onBlur={validateDuration} placeholder="1h30" inputMode="text" autoComplete="off" />
+            </FormField>
+          </div>
+          <FormField label="Observations">
+            <Textarea rows={3} maxLength={10000} value={form.observations} onChange={set('observations')} />
+          </FormField>
+
+          <div className="border-t border-line pt-4 space-y-3">
+            {report?.has_signature && (
+              <p className={`rounded-control border px-3 py-2 text-sm ${erases ? 'border-warning-border bg-warning-soft text-warning-fg font-medium' : 'border-line bg-surface-muted text-fg-muted'}`}>
+                {erases
+                  ? 'Modifier le rapport efface la signature, il faudra la refaire.'
+                  : `Signé par ${report.signer_name}. Toute modification du rapport efface cette signature.`}
+              </p>
+            )}
+            <SignaturePad ref={pad} onChange={(isEmpty) => { setPadEmpty(isEmpty); if (isEmpty) setFieldErrors((e) => ({ ...e, signer_name: undefined })); }} />
+            <FormField label="Nom du signataire" required={!padEmpty} error={fieldErrors.signer_name}>
+              <Input value={form.signer_name} onChange={set('signer_name')} onBlur={validateSigner} maxLength={255} autoComplete="name" />
+            </FormField>
+          </div>
+        </div>
+      )}
+    </Modal>
   );
 }

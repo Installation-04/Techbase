@@ -157,3 +157,15 @@ test('a status change from the day view is written to the audit log', skipWithou
   assert.equal(rows[0].target_type, 'work_order');
   assert.equal(rows[0].user_id, tech);
 });
+
+test('« Annuler » can put an order back to open/assigned (undo of Démarrer)', skipWithoutPg, async () => {
+  const id = await insert('undo me', { status: 'assigned', due: DAY });
+  const post = (who, status) => request(app).post(`/api/work-orders/${id}/status`).set(tokenFor(who)).send({ status });
+  assert.equal((await post({ id: tech }, 'in_progress')).body.status, 'in_progress');
+  const back = await post({ id: tech }, 'assigned');
+  assert.equal(back.status, 200);
+  assert.equal(back.body.status, 'assigned');
+  assert.equal((await post({ id: tech }, 'open')).body.status, 'open');
+  assert.equal((await post({ id: other }, 'open')).status, 403);
+  assert.equal((await post({ id: tech }, 'cancelled')).status, 400);
+});
