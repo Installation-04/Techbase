@@ -1,6 +1,6 @@
 {
   "name": "techbase-backend",
-  "version": "0.0.18",
+  "version": "0.0.19",
   "license": "AGPL-3.0-only",
   "main": "src/index.js",
   "dependencies": {
