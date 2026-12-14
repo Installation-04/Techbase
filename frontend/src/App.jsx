@@ -10,6 +10,7 @@ const Home = lazy(() => import('./pages/Home'));
 const Clients = lazy(() => import('./pages/Clients'));
 const ClientDetail = lazy(() => import('./pages/ClientDetail'));
 const WorkOrders = lazy(() => import('./pages/WorkOrders'));
+const WorkOrderDetail = lazy(() => import('./pages/WorkOrderDetail'));
 const Procedures = lazy(() => import('./pages/Procedures'));
 const Admin = lazy(() => import('./pages/Admin'));
 const Journee = lazy(() => import('./pages/Journee'));
@@ -56,6 +57,7 @@ export default function App() {
           <Route path="/clients" element={<Clients />} />
           <Route path="/clients/:id" element={<ClientDetail />} />
           <Route path="/work-orders" element={<WorkOrders />} />
+          <Route path="/bons-de-service/:id" element={<WorkOrderDetail />} />
           <Route path="/procedures" element={<Procedures />} />
           <Route element={<AdminOnly />}>
             <Route path="/admin" element={<Admin />} />
