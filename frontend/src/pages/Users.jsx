@@ -1,228 +1,215 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  Badge, Button, ConfirmDialog, DataState, FormField, IconButton, Input, Modal, Select, Skeleton, useAsync, useConfirm, useToast,
+} from '../components/ui';
+import { actionErrorMessage, countLabel, PASSWORD_RULE, validateEmail, validatePassword, validateRequired } from '../lib/copy.mjs';
 
-function UserModal({ onClose, onSaved, user }) {
-  const [form, setForm] = useState({
-    name: user?.name || '',
-    email: user?.email || '',
-    password: '',
-    role: user?.role || 'user',
-  });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+const ROLE_LABELS = { admin: 'Administrateur', user: 'Utilisateur' };
 
-  const handleSubmit = async (e) => {
+function RoleBadge({ role }) {
+  return role === 'admin'
+    ? <Badge tone="primary" icon="check">{ROLE_LABELS.admin}</Badge>
+    : <Badge tone="neutral" icon="user">{ROLE_LABELS.user}</Badge>;
+}
+
+function UserFormModal({ user, onClose, onSaved }) {
+  const confirm = useConfirm();
+  const [form, setForm] = useState({ name: user?.name || '', email: user?.email || '', password: '', role: user?.role || 'user' });
+  const [touched, setTouched] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  const errors = {
+    name: validateRequired(form.name, 'Le nom'),
+    email: validateEmail(form.email),
+    password: validatePassword(form.password, { required: !user }),
+  };
+  const shown = (key) => (touched[key] ? errors[key] : '');
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const blur = (key) => () => setTouched((t) => ({ ...t, [key]: true }));
+
+  const submit = async (e) => {
     e.preventDefault();
-    setLoading(true);
-    setError('');
+    const firstInvalid = ['name', 'email', 'password'].find((k) => errors[k]);
+    if (firstInvalid) {
+      setTouched({ name: true, email: true, password: true });
+      setFormError('');
+      requestAnimationFrame(() => document.getElementById(`user-${firstInvalid}`)?.focus());
+      return;
+    }
+    // Changing a role changes what a person may do: say so before doing it.
+    if (user && form.role !== user.role) {
+      const promote = form.role === 'admin';
+      const ok = await confirm({
+        action: 'Changer le rôle',
+        title: `Changer le rôle de « ${user.name} » ?`,
+        description: promote
+          ? 'Cette personne pourra gérer les utilisateurs, voir le journal d’audit et mettre à jour l’application.'
+          : 'Cette personne perdra l’accès à l’administration.',
+        confirmLabel: promote ? 'Donner le rôle d’administrateur' : 'Retirer le rôle d’administrateur',
+        tone: 'primary',
+      });
+      if (!ok) return;
+    }
+    setSaving(true);
+    setFormError('');
     try {
-      const data = { ...form };
-      if (!data.password) delete data.password;
-      if (user) {
-        await axios.put(`/api/users/${user.id}`, data);
-      } else {
-        await axios.post('/api/users', data);
-      }
-      onSaved();
+      const data = { name: form.name.trim(), email: form.email.trim(), role: form.role };
+      if (form.password) data.password = form.password;
+      if (user) await axios.put(`/api/users/${user.id}`, data);
+      else await axios.post('/api/users', data);
+      onSaved(user ? 'Utilisateur modifié' : 'Utilisateur créé');
     } catch (err) {
-      setError(err.response?.data?.error || 'Erreur');
-    } finally {
-      setLoading(false);
+      setFormError(actionErrorMessage(err, 'L’utilisateur n’a pas pu être enregistré. Réessayez.'));
+      setSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md">
-        <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">{user ? 'Modifier' : 'Nouvel utilisateur'}</h3>
-          <button onClick={onClose} className="text-fg-subtle hover:text-gray-600 dark:hover:text-gray-300">✕</button>
-        </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && <p className="text-red-600 dark:text-red-400 text-sm bg-red-50 dark:bg-red-900/20 p-3 rounded-lg">{error}</p>}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Nom *</label>
-            <input
-              type="text"
-              value={form.name}
-              onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
-              required
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Email *</label>
-            <input
-              type="email"
-              value={form.email}
-              onChange={e => setForm(p => ({ ...p, email: e.target.value }))}
-              required
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">
-              Mot de passe {user && '(laisser vide pour ne pas changer)'}
-            </label>
-            <input
-              type="password"
-              value={form.password}
-              onChange={e => setForm(p => ({ ...p, password: e.target.value }))}
-              required={!user}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Rôle</label>
-            <select
-              value={form.role}
-              onChange={e => setForm(p => ({ ...p, role: e.target.value }))}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-            >
-              <option value="user">Utilisateur</option>
-              <option value="admin">Administrateur</option>
-            </select>
-          </div>
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors text-sm">
-              Annuler
-            </button>
-            <button type="submit" disabled={loading} className="flex-1 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors text-sm">
-              {loading ? 'Enregistrement...' : 'Enregistrer'}
-            </button>
-          </div>
-        </form>
+    <Modal
+      title={user ? 'Modifier l’utilisateur' : 'Nouvel utilisateur'}
+      description="Les champs marqués d’un astérisque (*) sont obligatoires."
+      onClose={onClose}
+      dismissible={!saving}
+      onSubmit={submit}
+      error={formError}
+      footer={(
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>Annuler</Button>
+          <Button type="submit" loading={saving}>Enregistrer</Button>
+        </>
+      )}
+    >
+      <div className="space-y-4">
+        <FormField id="user-name" label="Nom" required error={shown('name')}>
+          <Input value={form.name} onChange={set('name')} onBlur={blur('name')} autoComplete="off" maxLength={255} />
+        </FormField>
+        <FormField id="user-email" label="Courriel" required error={shown('email')}>
+          <Input type="email" inputMode="email" value={form.email} onChange={set('email')} onBlur={blur('email')} autoComplete="off" spellCheck={false} />
+        </FormField>
+        <FormField
+          id="user-password"
+          label="Mot de passe"
+          required={!user}
+          hint={user ? `Laissez vide pour conserver le mot de passe actuel. Sinon : ${PASSWORD_RULE.toLowerCase()}` : PASSWORD_RULE}
+          error={shown('password')}
+        >
+          <Input type="password" value={form.password} onChange={set('password')} onBlur={blur('password')} autoComplete="new-password" />
+        </FormField>
+        <FormField id="user-role" label="Rôle">
+          <Select value={form.role} onChange={set('role')}>
+            <option value="user">{ROLE_LABELS.user}</option>
+            <option value="admin">{ROLE_LABELS.admin}</option>
+          </Select>
+        </FormField>
       </div>
+    </Modal>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div className="rounded-card border border-line bg-surface p-4 space-y-3" aria-hidden="true">
+      {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-10 w-full" />)}
     </div>
   );
 }
 
 export default function Users() {
-  const [users, setUsers] = useState([]);
-  const [showModal, setShowModal] = useState(false);
-  const [editUser, setEditUser] = useState(null);
   const { user: currentUser } = useAuth();
+  const toast = useToast();
+  const [form, setForm] = useState({ open: false, user: null });
+  const [toDelete, setToDelete] = useState(null);
+  const { data, loading, error, reload } = useAsync((signal) => axios.get('/api/users', { signal }).then((r) => r.data), []);
+  const users = data || [];
 
-  const fetchUsers = async () => {
-    const res = await axios.get('/api/users');
-    setUsers(res.data);
+  const saved = (message) => { setForm({ open: false, user: null }); toast.success(message); reload(); };
+  const remove = async () => {
+    await axios.delete(`/api/users/${toDelete.id}`);
+    toast.success(`Utilisateur « ${toDelete.name} » supprimé`);
+    reload();
   };
-
-  useEffect(() => { fetchUsers(); }, []);
-
-  const handleDelete = async (id) => {
-    if (id === currentUser.id) return alert('Vous ne pouvez pas supprimer votre propre compte.');
-    if (!confirm('Supprimer cet utilisateur ?')) return;
-    await axios.delete(`/api/users/${id}`);
-    fetchUsers();
-  };
-
-  const roleBadge = (role) => role === 'admin'
-    ? 'bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300'
-    : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300';
 
   return (
-    <div className="max-w-4xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-100">Utilisateurs</h2>
-        <button
-          onClick={() => { setEditUser(null); setShowModal(true); }}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
-        >
-          + Nouvel utilisateur
-        </button>
+    <section aria-labelledby="users-title">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="users-title" className="text-section">Utilisateurs</h2>
+          {!loading && !error && <p className="text-sm text-fg-muted">{countLabel(users.length, 'compte')}</p>}
+        </div>
+        <Button icon="plus" onClick={() => setForm({ open: true, user: null })} className="max-sm:w-full">Nouvel utilisateur</Button>
       </div>
 
-      {/* Desktop table */}
-      <div className="hidden md:block bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
-        <table className="w-full">
-          <thead>
-            <tr className="bg-gray-50 dark:bg-gray-800/50 border-b border-gray-100 dark:border-gray-800">
-              <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Nom</th>
-              <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
-              <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Rôle</th>
-              <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
-            {users.map(u => (
-              <tr key={u.id} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                <td className="px-6 py-4 font-medium text-gray-900 dark:text-gray-100">
-                  {u.name}
-                  {u.id === currentUser.id && <span className="ml-2 text-xs text-fg-subtle">(vous)</span>}
-                </td>
-                <td className="px-6 py-4 text-gray-600 dark:text-gray-300 text-sm">{u.email}</td>
-                <td className="px-6 py-4">
-                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${roleBadge(u.role)}`}>
-                    {u.role === 'admin' ? 'Administrateur' : 'Utilisateur'}
-                  </span>
-                </td>
-                <td className="px-6 py-4">
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => { setEditUser(u); setShowModal(true); }}
-                      className="px-3 py-1 text-xs bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 rounded transition-colors"
-                    >
-                      Modifier
-                    </button>
-                    <button
-                      onClick={() => handleDelete(u.id)}
-                      disabled={u.id === currentUser.id}
-                      className="px-3 py-1 text-xs bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      Supprimer
-                    </button>
-                  </div>
-                </td>
+      <DataState
+        loading={loading}
+        error={error}
+        onRetry={reload}
+        isEmpty={users.length === 0}
+        empty={{ title: 'Aucun utilisateur', description: 'Créez un compte pour donner accès à l’application.', action: <Button icon="plus" onClick={() => setForm({ open: true, user: null })}>Nouvel utilisateur</Button> }}
+        skeleton={<ListSkeleton />}
+      >
+        <div className="hidden md:block rounded-card border border-line bg-surface shadow-raised overflow-hidden">
+          <table className="w-full table-fixed">
+            <caption className="sr-only">Comptes utilisateurs</caption>
+            <thead className="bg-surface-muted border-b border-line">
+              <tr>
+                <th scope="col" className="px-4 py-3 text-left text-sm font-semibold text-fg-muted w-[30%]">Nom</th>
+                <th scope="col" className="px-4 py-3 text-left text-sm font-semibold text-fg-muted w-[34%]">Courriel</th>
+                <th scope="col" className="px-4 py-3 text-left text-sm font-semibold text-fg-muted">Rôle</th>
+                <th scope="col" className="px-4 py-3 w-[112px]"><span className="sr-only">Actions</span></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {users.map((u) => (
+                <tr key={u.id} className="hover:bg-surface-muted transition-colors">
+                  <th scope="row" className="px-4 py-3 text-left font-medium break-words">
+                    {u.name}
+                    {u.id === currentUser.id && <span className="ml-2 text-sm font-normal text-fg-muted">(vous)</span>}
+                  </th>
+                  <td className="px-4 py-3 text-sm text-fg-muted break-all">{u.email}</td>
+                  <td className="px-4 py-3"><RoleBadge role={u.role} /></td>
+                  <td className="px-2 py-1 text-right whitespace-nowrap">
+                    <IconButton icon="pencil" aria-label={`Modifier ${u.name}`} onClick={() => setForm({ open: true, user: u })} />
+                    {u.id !== currentUser.id && <IconButton icon="trash" variant="danger" aria-label={`Supprimer ${u.name}`} onClick={() => setToDelete(u)} />}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
-      {/* Mobile card list */}
-      <div className="md:hidden space-y-3">
-        {users.map(u => (
-          <div key={u.id} className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <p className="font-semibold text-gray-900 dark:text-gray-100">{u.name}</p>
-                  {u.id === currentUser.id && <span className="text-xs text-fg-subtle">(vous)</span>}
-                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${roleBadge(u.role)}`}>
-                    {u.role === 'admin' ? 'Admin' : 'Utilisateur'}
-                  </span>
-                </div>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 truncate">{u.email}</p>
+        <ul className="md:hidden space-y-3" aria-label="Comptes utilisateurs">
+          {users.map((u) => (
+            <li key={u.id} className="rounded-card border border-line bg-surface shadow-raised p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-semibold break-words">{u.name}</p>
+                {u.id === currentUser.id && <span className="text-sm text-fg-muted">(vous)</span>}
+                <RoleBadge role={u.role} />
               </div>
-              <div className="flex gap-2 shrink-0">
-                <button
-                  onClick={() => { setEditUser(u); setShowModal(true); }}
-                  className="px-3 py-1.5 text-xs bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
-                >
-                  Modifier
-                </button>
-                <button
-                  onClick={() => handleDelete(u.id)}
-                  disabled={u.id === currentUser.id}
-                  className="px-3 py-1.5 text-xs bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  ✕
-                </button>
+              <p className="mt-1 text-sm text-fg-muted break-all">{u.email}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" variant="secondary" icon="pencil" aria-label={`Modifier ${u.name}`} onClick={() => setForm({ open: true, user: u })}>Modifier</Button>
+                {u.id !== currentUser.id && (
+                  <Button size="sm" variant="secondary" icon="trash" className="text-danger-fg" aria-label={`Supprimer ${u.name}`} onClick={() => setToDelete(u)}>Supprimer</Button>
+                )}
               </div>
-            </div>
-          </div>
-        ))}
-      </div>
+            </li>
+          ))}
+        </ul>
+      </DataState>
 
-      {showModal && (
-        <UserModal
-          user={editUser}
-          onClose={() => setShowModal(false)}
-          onSaved={() => { setShowModal(false); fetchUsers(); }}
-        />
-      )}
-    </div>
+      {form.open && <UserFormModal user={form.user} onClose={() => setForm({ open: false, user: null })} onSaved={saved} />}
+
+      <ConfirmDialog
+        open={!!toDelete}
+        objectType="l’utilisateur"
+        objectName={toDelete?.name}
+        description="Cette personne ne pourra plus se connecter. Cette action est irréversible."
+        onConfirm={remove}
+        onClose={() => setToDelete(null)}
+      />
+    </section>
   );
 }

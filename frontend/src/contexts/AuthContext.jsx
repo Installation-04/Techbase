@@ -19,8 +19,14 @@ export function AuthProvider({ children }) {
     const token = localStorage.getItem('token');
     const savedUser = localStorage.getItem('user');
     if (token && savedUser) {
-      setUser(JSON.parse(savedUser));
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+      try {
+        setUser(JSON.parse(savedUser));
+        axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+      } catch {
+        // A damaged saved session is the same as no session: show the sign-in page.
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+      }
     }
     setLoading(false);
 
@@ -31,7 +37,7 @@ export function AuthProvider({ children }) {
         // token) is reported by its own page; a hard reload would wipe the message.
         if (shouldForceLogout(err)) {
           doLogout();
-          window.location.href = '/login';
+          window.location.href = '/login?error=expired';
         }
         return Promise.reject(err);
       }
@@ -69,8 +75,8 @@ export function AuthProvider({ children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-900">
-        <div className="text-white text-xl">Chargement...</div>
+      <div className="min-h-screen flex items-center justify-center bg-canvas text-fg">
+        <p role="status" className="text-section">Chargement…</p>
       </div>
     );
   }
