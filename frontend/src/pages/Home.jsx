@@ -1,201 +1,241 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import GlobalSearch from '../components/GlobalSearch';
-import { formatDate } from '../lib/dates.mjs';
-import { STATUS_LABELS, STATUS_ORDER } from '../lib/status.mjs';
+import { Button, Card, DataState, EmptyState, Icon, PageHeader, Skeleton, StatusBadge, useAsync } from '../components/ui';
+import { WatchCard, WorkOrderCard } from '../components/home/ActionCards';
+import { KpiTile } from '../components/home/Kpis';
+import InterventionsChart from '../components/home/InterventionsChart';
+import { LoadSampleButton, OnboardingChecklist, SampleBanner, useOnboardingPrefs } from '../components/home/Onboarding';
+import ServiceReportModal from '../components/ServiceReportModal';
+import { todayLocal } from '../lib/dates.mjs';
+import { formatDayLine } from '../lib/format.mjs';
+import { STATUS_ORDER } from '../lib/status.mjs';
+import { CARD_LINKS, buildWatchList, greeting, kpiLinks } from '../lib/home.mjs';
 
-// Height of the tallest bar of the interventions chart (its container is h-32 = 128 px, minus the month label).
-const CHART_BAR_MAX_PX = 96;
+const SCOPE_KEY = 'techibase.home.scope';
+const timeZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
+const readScope = () => { try { return localStorage.getItem(SCOPE_KEY) === 'mine' ? 'mine' : 'all'; } catch { return 'all'; } };
 
-function AlertList({ title, tone, rows, dateKey, emptyText, onOpen }) {
-  const badge = tone === 'danger'
-    ? 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300'
-    : 'bg-orange-50 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300';
-  const when = (n) => (n < 0 ? `En retard de ${-n} j` : n === 0 ? "Aujourd'hui" : `Dans ${n} j`);
+function HomeSkeleton() {
   return (
-    <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-5">
-      <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3">{title} ({rows.length})</h2>
-      {rows.length === 0 ? (
-        <p className="text-center text-fg-subtle text-sm py-4">{emptyText}</p>
-      ) : (
-        <ul className="divide-y divide-gray-50 dark:divide-gray-800 max-h-64 overflow-y-auto">
-          {rows.map(r => (
-            <li key={r.id}>
-              <button onClick={() => onOpen(r)} className="w-full text-left py-2 flex items-center justify-between gap-3 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded">
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{r.name}</span>
-                  <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">{r.client_name} · {formatDate(r[dateKey])}</span>
-                </span>
-                <span className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${badge}`}>{when(r.days_until)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <div aria-hidden="true" className="space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="rounded-card border border-line bg-surface p-5 space-y-3">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full rounded-card" />)}
+      </div>
     </div>
   );
 }
 
-function StatTile({ label, value, tone = 'default', onClick }) {
-  const toneClasses = {
-    default: 'text-gray-900 dark:text-gray-100',
-    warning: value > 0 ? 'text-orange-700 dark:text-orange-400' : 'text-gray-900 dark:text-gray-100',
-    danger: value > 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-gray-100',
-  };
+function StatusBreakdown({ byStatus }) {
+  const total = Object.values(byStatus).reduce((a, b) => a + b, 0) || 1;
   return (
-    <button
-      onClick={onClick}
-      disabled={!onClick}
-      className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-5 text-left hover:shadow-md transition-shadow disabled:cursor-default"
-    >
-      <p className="text-xs text-fg-subtle uppercase tracking-wider">{label}</p>
-      <p className={`text-3xl font-bold mt-1 ${toneClasses[tone]}`}>{value}</p>
-    </button>
+    <Card title="Bons de service par statut">
+      <ul className="space-y-3">
+        {STATUS_ORDER.map((status) => {
+          const count = byStatus[status] || 0;
+          return (
+            <li key={status} className="flex items-center gap-3">
+              <span className="w-32 shrink-0"><StatusBadge status={status} showOverdue={false} /></span>
+              <span aria-hidden="true" className="flex-1 h-2 rounded-full bg-surface-muted overflow-hidden">
+                <span className="block h-full rounded-full bg-primary" style={{ width: `${(count / total) * 100}%` }} />
+              </span>
+              <span className="w-8 text-right text-sm font-semibold tabular-nums">{count}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+function RecentClients({ clients }) {
+  return (
+    <Card title="Clients récents" padding="none">
+      <ul className="divide-y divide-line">
+        {clients.map((c) => (
+          <li key={c.id}>
+            <Link
+              to={`/clients/${c.id}`}
+              className="flex items-center justify-between gap-3 min-h-touch px-4 sm:px-5 py-3 hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2"
+            >
+              <span className="min-w-0">
+                <span className="block font-medium truncate">{c.name}</span>
+                <span className="block text-sm text-fg-muted truncate">
+                  {[c.contract_number && `N° ${c.contract_number}`, c.manager].filter(Boolean).join(' · ') || 'Aucune information de contrat'}
+                </span>
+              </span>
+              <Icon name="chevron-right" size={16} className="text-fg-subtle" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <div className="border-t border-line px-4 sm:px-5 py-2">
+        <Link to="/clients" className="inline-flex items-center gap-1 min-h-touch md:min-h-0 py-1 text-sm font-medium text-primary-fg hover:underline">
+          Voir tous les clients <Icon name="arrow-right" size={14} />
+        </Link>
+      </div>
+    </Card>
   );
 }
 
 export default function Home() {
   const { user } = useAuth();
-  const [recentClients, setRecentClients] = useState([]);
-  const [summary, setSummary] = useState(null);
-  const navigate = useNavigate();
+  const location = useLocation();
+  const isAdmin = user?.role === 'admin';
+  const [scope, setScope] = useState(readScope);
+  const [reportFor, setReportFor] = useState(null);
 
+  const summaryState = useAsync(
+    (signal) => axios.get('/api/dashboard/summary', {
+      params: { date: todayLocal(), tz: timeZone(), ...(isAdmin ? { scope } : {}) },
+      signal,
+    }).then((r) => r.data),
+    [scope, isAdmin],
+  );
+  // The checklist is a bonus: if it cannot load the page still works (no error banner for it).
+  const onboardingState = useAsync((signal) => axios.get('/api/onboarding', { signal }).then((r) => r.data).catch((err) => {
+    if (err?.code === 'ERR_CANCELED') throw err;
+    return null;
+  }), []);
+
+  const summary = summaryState.data;
+  const onboarding = onboardingState.data;
+  const emptyBase = !!summary && summary.totalClients === 0;
+  const prefs = useOnboardingPrefs(onboarding, emptyBase);
+  const effectiveScope = summary?.scope || (isAdmin ? scope : 'mine');
+
+  const reloadAll = async () => { summaryState.reload(); onboardingState.reload(); };
+  const reloadSummary = async () => { summaryState.reload(); };
+
+  const changeScope = (next) => {
+    setScope(next);
+    try { localStorage.setItem(SCOPE_KEY, next); } catch { /* optional */ }
+  };
+
+  // « EPI à renouveler » points at /#a-surveiller: bring that card into view and move focus there.
   useEffect(() => {
-    axios.get('/api/clients').then(res => {
-      setRecentClients(res.data.slice(0, 5));
-    }).catch(() => {});
-    axios.get('/api/dashboard/summary').then(res => setSummary(res.data)).catch(() => {});
-  }, []);
+    if (location.hash !== '#a-surveiller' || !summary) return;
+    const el = document.getElementById('a-surveiller');
+    if (el) { el.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true }); }
+  }, [location.hash, summary]);
 
-  const openWorkOrders = summary
-    ? STATUS_ORDER.filter(s => s !== 'done' && s !== 'cancelled').reduce((sum, s) => sum + (summary.workOrdersByStatus[s] || 0), 0)
-    : 0;
+  const watchItems = useMemo(() => buildWatchList(summary), [summary]);
+  const links = kpiLinks(effectiveScope);
+  const showChecklist = !!onboarding && !prefs.dismissed && onboarding.doneCount < onboarding.total;
+  const canRestoreChecklist = !!onboarding && prefs.dismissed && onboarding.doneCount < onboarding.total;
 
-  const maxMonthCount = summary?.interventionsByMonth.length
-    ? Math.max(...summary.interventionsByMonth.map(m => m.count), 1)
-    : 1;
+  const headerActions = (
+    <>
+      {isAdmin && !emptyBase && (
+        <div role="group" aria-label="Bons de service affichés" className="inline-flex rounded-control border border-line-strong overflow-hidden">
+          {[['all', 'Tous les bons'], ['mine', 'Mes bons']].map(([value, label]) => (
+            <button
+              key={value} type="button" aria-pressed={scope === value} onClick={() => changeScope(value)}
+              className={`flex-1 whitespace-nowrap min-h-touch md:min-h-8 px-3 text-sm font-medium ${scope === value ? 'bg-primary text-on-accent' : 'bg-surface text-fg hover:bg-surface-muted'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {canRestoreChecklist && (
+        <Button variant="ghost" size="sm" icon="check" onClick={() => prefs.setDismissed(false).then(onboardingState.reload)}>Afficher le guide de démarrage</Button>
+      )}
+    </>
+  );
 
   return (
-    <div className="max-w-5xl mx-auto">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-800 dark:text-gray-100">Bienvenue sur TechIBase</h1>
-        <p className="text-gray-500 dark:text-gray-400 mt-1">Bonjour, {user?.name} 👋</p>
-      </div>
+    <div className="max-w-6xl mx-auto">
+      <PageHeader title={greeting(user?.name)} subtitle={formatDayLine()} actions={headerActions} />
 
-      <div className="mb-8">
-        <GlobalSearch />
-      </div>
+      <div className="mb-6"><GlobalSearch /></div>
 
-      {summary && (
-        <>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-            <StatTile label="Clients" value={summary.totalClients} onClick={() => navigate('/clients')} />
-            <StatTile label="Bons de service actifs" value={openWorkOrders} onClick={() => navigate('/work-orders')} />
-            <StatTile label="Maintenance en retard" value={summary.overdueMaintenanceCount} tone="danger" />
-            <StatTile label="EPI en stock faible" value={summary.lowStockEpiCount} tone="warning" />
-          </div>
+      <DataState loading={summaryState.loading} error={summaryState.error} onRetry={summaryState.reload} isEmpty={!summary} skeleton={<HomeSkeleton />}>
+        {summary && (
+          <div className="space-y-6">
+            {summary && onboarding?.sample?.present && (
+              <SampleBanner sample={onboarding.sample} isAdmin={isAdmin} onChanged={reloadAll} />
+            )}
 
-          {summary.maintenanceAlerts && summary.epiAlerts && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-              <AlertList title="Maintenances en retard" tone="danger" rows={summary.maintenanceAlerts.overdue} dateKey="next_maintenance" emptyText="Aucune maintenance en retard" onOpen={r => navigate(`/clients/${r.client_id}`)} />
-              <AlertList title="Maintenances à venir (30 j)" tone="warning" rows={summary.maintenanceAlerts.upcoming} dateKey="next_maintenance" emptyText="Aucune maintenance à venir" onOpen={r => navigate(`/clients/${r.client_id}`)} />
-              <AlertList title="EPI expirés" tone="danger" rows={summary.epiAlerts.expired} dateKey="expiry_date" emptyText="Aucun EPI expiré" onOpen={r => navigate(`/clients/${r.client_id}`)} />
-              <AlertList title="EPI bientôt expirés (30 j)" tone="warning" rows={summary.epiAlerts.expiring} dateKey="expiry_date" emptyText="Aucun EPI bientôt expiré" onOpen={r => navigate(`/clients/${r.client_id}`)} />
-            </div>
-          )}
+            {showChecklist && (
+              <OnboardingChecklist onboarding={onboarding} isAdmin={isAdmin} prefs={prefs} onDismissed={onboardingState.reload} />
+            )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-            <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-5">
-              <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-4">Bons de service par statut</h2>
-              <div className="space-y-2">
-                {STATUS_ORDER.map(status => {
-                  const count = summary.workOrdersByStatus[status] || 0;
-                  const total = Object.values(summary.workOrdersByStatus).reduce((a, b) => a + b, 0) || 1;
-                  return (
-                    <div key={status} className="flex items-center gap-3">
-                      <span className="text-xs text-gray-500 dark:text-gray-400 w-20 shrink-0">{STATUS_LABELS[status]}</span>
-                      <div className="flex-1 bg-gray-100 dark:bg-gray-800 rounded-full h-2 overflow-hidden">
-                        <div className="bg-blue-500 h-full rounded-full" style={{ width: `${(count / total) * 100}%` }} />
-                      </div>
-                      <span className="text-xs text-gray-700 dark:text-gray-200 font-medium w-6 text-right">{count}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-5">
-              <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-4">Interventions (6 derniers mois)</h2>
-              {summary.interventionsByMonth.length === 0 ? (
-                <p className="text-center text-fg-subtle text-sm py-8">Aucune intervention enregistrée</p>
-              ) : (
-                <div className="flex items-end gap-2 h-32">
-                  {summary.interventionsByMonth.map(m => (
-                    <div key={m.month} className="flex-1 flex flex-col items-center gap-1">
-                      <div
-                        className="w-full bg-blue-500 rounded-t"
-                        // Pixels, not a percentage: the column has no fixed height, so a
-                        // percentage collapsed every bar to its 4 px minimum.
-                        style={{ height: m.count > 0 ? `${Math.max(4, Math.round((m.count / maxMonthCount) * CHART_BAR_MAX_PX))}px` : 0 }}
-                        title={`${m.count} intervention(s)`}
-                      />
-                      <span className="text-[10px] text-fg-subtle">{m.month.slice(5)}</span>
-                    </div>
-                  ))}
+            {emptyBase ? (
+              <Card>
+                <EmptyState
+                  icon="inbox"
+                  title="Créez votre premier client"
+                  description="Tout part d’un client : ses équipements, ses bons de service, ses EPI et ses documents. Vous pouvez aussi explorer l’application avec quelques données fictives."
+                  action={(
+                    <>
+                      <Button as={Link} to="/clients" icon="plus">Créer votre premier client</Button>
+                      {isAdmin && <LoadSampleButton onChanged={reloadAll} />}
+                    </>
+                  )}
+                />
+              </Card>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 items-start">
+                  <WorkOrderCard
+                    id="overdue" title="En retard" tone="danger" icon="alert" kind="overdue"
+                    bucket={summary.workOrders.overdue} user={user} emptyText="Aucun bon de service en retard."
+                    allLink={CARD_LINKS.overdue(effectiveScope)} allLabel={(n) => `Voir les ${n} bons en retard`}
+                    onChanged={reloadSummary}
+                  />
+                  <WorkOrderCard
+                    id="today" title="Aujourd’hui" tone="primary" icon="clock" kind="today"
+                    bucket={summary.workOrders.today} user={user}
+                    emptyText={effectiveScope === 'mine' ? 'Rien de prévu aujourd’hui pour vous.' : 'Aucun bon de service prévu aujourd’hui.'}
+                    allLink={CARD_LINKS.today(effectiveScope)} allLabel={(n) => `Voir les ${n} bons du jour`}
+                    onChanged={reloadSummary}
+                  />
+                  <WorkOrderCard
+                    id="to-sign" title="À signer" tone="warning" icon="pencil" kind="toSign"
+                    bucket={summary.workOrders.toSign} user={user} emptyText="Aucun rapport en attente de signature."
+                    allLink={CARD_LINKS.toSign(effectiveScope)} allLabel={(n) => `Voir les ${n} rapports à signer`}
+                    onChanged={reloadSummary} onSign={setReportFor}
+                  />
+                  <WatchCard items={watchItems} />
                 </div>
-              )}
-            </div>
+
+                <section aria-label="Indicateurs" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <KpiTile label="Clients" value={summary.kpis.clients} to={links.clients} icon="user" />
+                  <KpiTile label="Bons actifs" value={summary.kpis.activeWorkOrders} to={links.active} icon="play" />
+                  <KpiTile label="Bons en retard" value={summary.kpis.overdueWorkOrders} to={links.overdue} icon="clock" alert />
+                  <KpiTile label="EPI à renouveler" value={summary.kpis.epiToRenew} to={links.epi} icon="circle" alert />
+                </section>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 items-start">
+                  <InterventionsChart today={summary.today} rows={summary.interventionsByMonth} />
+                  <StatusBreakdown byStatus={summary.workOrdersByStatus} />
+                </div>
+
+                {summary.recentClients.length > 0 && <RecentClients clients={summary.recentClients} />}
+              </>
+            )}
           </div>
-        </>
+        )}
+      </DataState>
+
+      {reportFor && (
+        <ServiceReportModal
+          workOrder={reportFor}
+          onClose={() => { setReportFor(null); reloadSummary(); }}
+        />
       )}
-
-      <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800">
-          <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100">Clients récents</h2>
-        </div>
-        {recentClients.length === 0 ? (
-          <div className="p-8 text-center text-fg-subtle">
-            <p>Aucun client pour le moment.</p>
-            <button
-              onClick={() => navigate('/clients')}
-              className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
-            >
-              Ajouter un client
-            </button>
-          </div>
-        ) : (
-          <div className="divide-y divide-gray-50 dark:divide-gray-800">
-            {recentClients.map(client => (
-              <button
-                key={client.id}
-                onClick={() => navigate(`/clients/${client.id}`)}
-                className="w-full text-left px-6 py-4 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors flex items-center justify-between"
-              >
-                <div>
-                  <p className="font-medium text-gray-900 dark:text-gray-100">{client.name}</p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">
-                    {client.contract_number && `N° ${client.contract_number}`}
-                    {client.manager && ` · ${client.manager}`}
-                  </p>
-                </div>
-                <span className="text-fg-subtle">→</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {recentClients.length > 0 && (
-          <div className="px-6 py-3 bg-gray-50 dark:bg-gray-800/50 border-t border-gray-100 dark:border-gray-800">
-            <button
-              onClick={() => navigate('/clients')}
-              className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 text-sm font-medium"
-            >
-              Voir tous les clients →
-            </button>
-          </div>
-        )}
-      </div>
     </div>
   );
 }
