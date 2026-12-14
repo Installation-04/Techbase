@@ -1,257 +1,321 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  Button, ConfirmDialog, DataState, FormField, Icon, IconButton, Input, Modal, PageHeader, Select, Skeleton, Textarea, useAsync, useToast,
+} from '../components/ui';
+import {
+  actionErrorMessage, ariaSort, CLIENT_SORT_KEYS, countLabel, filterClients, nextSort, pageFromParam, pageLabel, paginate,
+  resultsAnnouncement, sortRows, validateEmail, validatePhone, validateRequired,
+} from '../lib/copy.mjs';
+import usePageTitle from '../lib/usePageTitle';
 
-function Modal({ onClose, onSaved, client }) {
-  const [form, setForm] = useState({
-    name: client?.name || '',
-    contract_number: client?.contract_number || '',
-    manager: client?.manager || '',
-    address: client?.address || '',
-    phone: client?.phone || '',
-    email: client?.email || '',
-    notes: client?.notes || '',
-  });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+const PAGE_SIZE = 25;
 
-  const handleSubmit = async (e) => {
+const EMPTY_FORM = { name: '', contract_number: '', manager: '', address: '', phone: '', email: '', notes: '' };
+
+function validateClient(form) {
+  return {
+    name: validateRequired(form.name, 'Le nom'),
+    phone: validatePhone(form.phone),
+    email: validateEmail(form.email, { required: false }),
+  };
+}
+
+// ---- Create / edit form --------------------------------------------------------------------------
+function ClientFormModal({ client, onClose, onSaved }) {
+  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, ...Object.fromEntries(Object.keys(EMPTY_FORM).map((k) => [k, client?.[k] || ''])) }));
+  const [touched, setTouched] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  const errors = validateClient(form);
+  const shown = (key) => (touched[key] ? errors[key] : '');
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const blur = (key) => () => setTouched((t) => ({ ...t, [key]: true }));
+
+  const submit = async (e) => {
     e.preventDefault();
-    setLoading(true);
-    setError('');
+    const firstInvalid = Object.keys(errors).find((k) => errors[k]);
+    if (firstInvalid) {
+      setTouched({ name: true, phone: true, email: true });
+      setFormError('');
+      requestAnimationFrame(() => document.getElementById(`client-${firstInvalid}`)?.focus());
+      return;
+    }
+    setSaving(true);
+    setFormError('');
     try {
-      if (client) {
-        await axios.put(`/api/clients/${client.id}`, form);
-      } else {
-        await axios.post('/api/clients', form);
-      }
-      onSaved();
+      const payload = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
+      if (client) await axios.put(`/api/clients/${client.id}`, payload);
+      else await axios.post('/api/clients', payload);
+      onSaved(client ? 'Client modifié' : 'Client créé');
     } catch (err) {
-      setError(err.response?.data?.error || 'Erreur');
-    } finally {
-      setLoading(false);
+      setFormError(actionErrorMessage(err, 'Le client n’a pas pu être enregistré. Réessayez.'));
+      setSaving(false);
     }
   };
 
-  const fields = [
-    { key: 'name', label: 'Nom *', required: true },
-    { key: 'contract_number', label: 'N° Contrat' },
-    { key: 'manager', label: 'Responsable' },
-    { key: 'address', label: 'Adresse' },
-    { key: 'phone', label: 'Téléphone' },
-    { key: 'email', label: 'Email' },
-    { key: 'notes', label: 'Notes', multiline: true },
-  ];
-
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
-        <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">{client ? 'Modifier le client' : 'Nouveau client'}</h3>
-          <button onClick={onClose} className="text-fg-subtle hover:text-gray-600 dark:hover:text-gray-300 text-xl">✕</button>
+    <Modal
+      title={client ? 'Modifier le client' : 'Nouveau client'}
+      description="Les champs marqués d’un astérisque (*) sont obligatoires."
+      onClose={onClose}
+      dismissible={!saving}
+      onSubmit={submit}
+      error={formError}
+      footer={(
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>Annuler</Button>
+          <Button type="submit" loading={saving}>Enregistrer</Button>
+        </>
+      )}
+    >
+      <div className="space-y-4">
+        <FormField id="client-name" label="Nom du client" required error={shown('name')}>
+          <Input value={form.name} onChange={set('name')} onBlur={blur('name')} autoComplete="organization" maxLength={255} />
+        </FormField>
+        <FormField id="client-contract_number" label="N° de contrat" optional>
+          <Input value={form.contract_number} onChange={set('contract_number')} autoComplete="off" />
+        </FormField>
+        <FormField id="client-manager" label="Responsable" optional>
+          <Input value={form.manager} onChange={set('manager')} autoComplete="off" />
+        </FormField>
+        <FormField id="client-address" label="Adresse" optional>
+          <Input value={form.address} onChange={set('address')} autoComplete="street-address" />
+        </FormField>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField id="client-phone" label="Téléphone" optional hint="Avec l’indicatif régional, par exemple 418 555-1234." error={shown('phone')}>
+            <Input type="tel" inputMode="tel" value={form.phone} onChange={set('phone')} onBlur={blur('phone')} autoComplete="tel" />
+          </FormField>
+          <FormField id="client-email" label="Courriel" optional error={shown('email')}>
+            <Input type="email" inputMode="email" value={form.email} onChange={set('email')} onBlur={blur('email')} autoComplete="email" spellCheck={false} />
+          </FormField>
         </div>
-        <form onSubmit={handleSubmit} className="flex-1 overflow-auto p-6 space-y-4">
-          {error && <p className="text-red-600 dark:text-red-400 text-sm bg-red-50 dark:bg-red-900/20 p-3 rounded-lg">{error}</p>}
-          {fields.map(f => (
-            <div key={f.key}>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">{f.label}</label>
-              {f.multiline ? (
-                <textarea
-                  value={form[f.key]}
-                  onChange={e => setForm(p => ({ ...p, [f.key]: e.target.value }))}
-                  rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-                />
-              ) : (
-                <input
-                  type="text"
-                  value={form[f.key]}
-                  onChange={e => setForm(p => ({ ...p, [f.key]: e.target.value }))}
-                  required={f.required}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-                />
-              )}
-            </div>
-          ))}
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors text-sm">
-              Annuler
-            </button>
-            <button type="submit" disabled={loading} className="flex-1 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors text-sm">
-              {loading ? 'Enregistrement...' : 'Enregistrer'}
-            </button>
-          </div>
-        </form>
+        <FormField id="client-notes" label="Notes" optional>
+          <Textarea rows={3} value={form.notes} onChange={set('notes')} />
+        </FormField>
       </div>
+    </Modal>
+  );
+}
+
+// ---- List ----------------------------------------------------------------------------------------
+function SortHeader({ label, sortKey, sort, onSort, className }) {
+  const state = ariaSort(sort.key, sort.direction, sortKey);
+  const icon = state === 'ascending' ? 'arrow-up' : state === 'descending' ? 'arrow-down' : null;
+  return (
+    <th scope="col" aria-sort={state} className={`px-4 py-2 text-left text-sm font-semibold text-fg-muted ${className || ''}`}>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className="-mx-2 inline-flex min-h-touch md:min-h-8 items-center gap-1 rounded-control px-2 text-left font-semibold hover:text-fg hover:bg-surface-muted"
+      >
+        {label}
+        <span className="inline-flex w-4 justify-center">{icon && <Icon name={icon} size={14} />}</span>
+        <span className="sr-only">{state === 'none' ? ', trier' : state === 'ascending' ? ', tri croissant' : ', tri décroissant'}</span>
+      </button>
+    </th>
+  );
+}
+
+function TableSkeleton() {
+  return (
+    <div className="rounded-card border border-line bg-surface p-4 space-y-3" aria-hidden="true">
+      {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-10 w-full" />)}
     </div>
   );
 }
 
 export default function Clients() {
-  const [clients, setClients] = useState([]);
-  const [search, setSearch] = useState('');
-  const [showModal, setShowModal] = useState(false);
-  const [editClient, setEditClient] = useState(null);
-  const [error, setError] = useState('');
+  usePageTitle('Clients');
   const { user } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
+  const [params, setParams] = useSearchParams();
+  const [form, setForm] = useState({ open: false, client: null });
+  const [toDelete, setToDelete] = useState(null);
+  const newButton = useRef(null);
 
-  const fetchClients = async () => {
-    try {
-      const res = await axios.get('/api/clients');
-      setClients(res.data);
-    } catch (err) {
-      setError('Impossible de charger les clients');
+  const query = params.get('q') || '';
+  const sort = {
+    key: CLIENT_SORT_KEYS.includes(params.get('sort')) ? params.get('sort') : 'name',
+    direction: params.get('dir') === 'desc' ? 'desc' : 'asc',
+  };
+  const requestedPage = pageFromParam(params.get('page'));
+
+  const patchParams = (patch) => setParams((previous) => {
+    const next = new URLSearchParams(previous);
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === '' || v === null || v === undefined || (k === 'page' && Number(v) === 1)) next.delete(k);
+      else next.set(k, String(v));
     }
+    return next;
+  }, { replace: true });
+
+  const { data, loading, error, reload } = useAsync((signal) => axios.get('/api/clients', { signal }).then((r) => r.data), []);
+  const clients = data || [];
+
+  const filtered = useMemo(() => filterClients(clients, query), [clients, query]);
+  const sorted = useMemo(() => sortRows(filtered, sort.key, sort.direction), [filtered, sort.key, sort.direction]);
+  const paged = paginate(sorted, requestedPage, PAGE_SIZE);
+
+  // A page that no longer exists (after a search or a delete) is brought back into range.
+  useEffect(() => {
+    if (!loading && !error && requestedPage !== paged.page) patchParams({ page: paged.page });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, error, requestedPage, paged.page]);
+
+  const isAdmin = user?.role === 'admin';
+  const announcement = !loading && !error ? resultsAnnouncement(filtered.length, query) : '';
+
+  const onSort = (key) => {
+    const next = nextSort(sort.key, sort.direction, key);
+    patchParams({ sort: next.key === 'name' && next.direction === 'asc' ? '' : next.key, dir: next.direction === 'desc' ? 'desc' : '', page: '' });
   };
 
-  useEffect(() => { fetchClients(); }, []);
+  const openForm = (client = null) => setForm({ open: true, client });
+  const saved = (message) => { setForm({ open: false, client: null }); toast.success(message); reload(); };
 
-  const handleDelete = async (id, e) => {
-    e.stopPropagation();
-    if (!confirm('Supprimer ce client ? Cette action est irréversible.')) return;
-    try {
-      await axios.delete(`/api/clients/${id}`);
-      fetchClients();
-    } catch (err) {
-      alert(err.response?.data?.error || 'Erreur lors de la suppression');
-    }
+  // A failure throws: the confirmation dialog stays open and shows the reason with « Annuler » still available.
+  const remove = async () => {
+    await axios.delete(`/api/clients/${toDelete.id}`);
+    toast.success(`Client « ${toDelete.name} » supprimé`);
+    reload();
   };
 
-  const filtered = clients.filter(c =>
-    c.name.toLowerCase().includes(search.toLowerCase()) ||
-    (c.contract_number || '').toLowerCase().includes(search.toLowerCase()) ||
-    (c.manager || '').toLowerCase().includes(search.toLowerCase())
-  );
+  const rowClick = (e, id) => {
+    if (e.defaultPrevented || e.target.closest('a, button')) return;
+    navigate(`/clients/${id}`);
+  };
+
+  const emptyState = query
+    ? {
+      icon: 'search',
+      title: 'Aucun client trouvé',
+      description: `Aucun résultat pour « ${query} ». Vérifiez l’orthographe ou essayez un autre mot.`,
+      action: <Button variant="secondary" onClick={() => patchParams({ q: '', page: '' })}>Effacer la recherche</Button>,
+    }
+    : {
+      title: 'Aucun client pour l’instant',
+      description: 'Ajoutez votre premier client pour y rattacher des équipements, des contacts et des bons de service.',
+      action: <Button icon="plus" onClick={() => openForm()}>Ajouter un client</Button>,
+    };
+
+  const sortValue = `${sort.key}:${sort.direction}`;
 
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">Clients</h1>
-        <button
-          onClick={() => { setEditClient(null); setShowModal(true); }}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
-        >
-          + Nouveau
-        </button>
+      <PageHeader
+        title="Clients"
+        subtitle={!loading && !error ? countLabel(clients.length, 'client') : undefined}
+        actions={<Button ref={newButton} icon="plus" onClick={() => openForm()}>Nouveau client</Button>}
+      />
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+        <FormField label="Rechercher un client" hint={undefined}>
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => patchParams({ q: e.target.value, page: '' })}
+            placeholder="Nom, contrat, responsable…"
+            autoComplete="off"
+            enterKeyHint="search"
+          />
+        </FormField>
+        <FormField label="Trier par" className="md:hidden">
+          <Select
+            value={sortValue}
+            onChange={(e) => { const [key, direction] = e.target.value.split(':'); patchParams({ sort: key === 'name' && direction === 'asc' ? '' : key, dir: direction === 'desc' ? 'desc' : '', page: '' }); }}
+          >
+            <option value="name:asc">Nom (A à Z)</option>
+            <option value="name:desc">Nom (Z à A)</option>
+            <option value="contract_number:asc">N° de contrat</option>
+            <option value="manager:asc">Responsable</option>
+          </Select>
+        </FormField>
       </div>
 
-      {error && <p className="mb-4 text-red-600 dark:text-red-400 text-sm bg-red-50 dark:bg-red-900/20 p-3 rounded-lg">{error}</p>}
+      <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
 
-      <div className="mb-4">
-        <input
-          type="text"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Rechercher par nom, contrat, responsable..."
-          className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white dark:bg-gray-900"
-        />
-      </div>
-
-      {/* Desktop table */}
-      <div className="hidden md:block bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
-        <table className="w-full">
-          <thead>
-            <tr className="bg-gray-50 dark:bg-gray-800/50 border-b border-gray-100 dark:border-gray-800">
-              <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Nom</th>
-              <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">N° Contrat</th>
-              <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Responsable</th>
-              <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
-            {filtered.length === 0 ? (
+      <DataState
+        loading={loading}
+        error={error}
+        onRetry={reload}
+        isEmpty={filtered.length === 0}
+        empty={emptyState}
+        skeleton={<TableSkeleton />}
+      >
+        {/* Tableau : à partir de 768 px. Chaque nom est un vrai lien (clavier, nouvel onglet, lecteur d'écran). */}
+        <div className="hidden md:block rounded-card border border-line bg-surface shadow-raised overflow-hidden">
+          <table className="w-full table-fixed">
+            <caption className="sr-only">Liste des clients, {paged.total} résultat{paged.total > 1 ? 's' : ''}. Chaque nom ouvre la fiche du client.</caption>
+            <thead className="bg-surface-muted border-b border-line">
               <tr>
-                <td colSpan={4} className="px-6 py-8 text-center text-fg-subtle">Aucun client trouvé</td>
+                <SortHeader label="Nom" sortKey="name" sort={sort} onSort={onSort} className="w-[44%] lg:w-[44%]" />
+                <SortHeader label="N° de contrat" sortKey="contract_number" sort={sort} onSort={onSort} className="w-[32%] lg:w-[22%]" />
+                <SortHeader label="Responsable" sortKey="manager" sort={sort} onSort={onSort} className="hidden lg:table-cell w-[22%]" />
+                <th scope="col" className="px-4 py-2 text-right text-sm font-semibold text-fg-muted w-[112px]"><span className="sr-only">Actions</span></th>
               </tr>
-            ) : (
-              filtered.map(client => (
-                <tr
-                  key={client.id}
-                  onClick={() => navigate(`/clients/${client.id}`)}
-                  className="hover:bg-blue-50 dark:hover:bg-blue-900/30 cursor-pointer transition-colors"
-                >
-                  <td className="px-6 py-4 font-medium text-gray-900 dark:text-gray-100">{client.name}</td>
-                  <td className="px-6 py-4 text-gray-600 dark:text-gray-300 text-sm">{client.contract_number || '—'}</td>
-                  <td className="px-6 py-4 text-gray-600 dark:text-gray-300 text-sm">{client.manager || '—'}</td>
-                  <td className="px-6 py-4">
-                    <div className="flex gap-2">
-                      <button
-                        onClick={e => { e.stopPropagation(); setEditClient(client); setShowModal(true); }}
-                        className="px-3 py-1 text-xs bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 rounded transition-colors"
-                      >
-                        Modifier
-                      </button>
-                      {user?.role === 'admin' && (
-                        <button
-                          onClick={e => handleDelete(client.id, e)}
-                          className="px-3 py-1 text-xs bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 rounded transition-colors"
-                        >
-                          Supprimer
-                        </button>
-                      )}
-                    </div>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {paged.rows.map((client) => (
+                <tr key={client.id} onClick={(e) => rowClick(e, client.id)} className="cursor-pointer hover:bg-surface-muted transition-colors">
+                  <th scope="row" className="px-4 py-3 text-left font-medium align-middle">
+                    <Link to={`/clients/${client.id}`} className="text-primary-fg underline underline-offset-2 hover:no-underline break-words">{client.name}</Link>
+                    {client.manager && <span className="mt-0.5 block text-sm font-normal text-fg-muted lg:hidden">{client.manager}</span>}
+                  </th>
+                  <td className="px-4 py-3 text-sm text-fg-muted whitespace-nowrap">{client.contract_number || '—'}</td>
+                  <td className="hidden lg:table-cell px-4 py-3 text-sm text-fg-muted break-words">{client.manager || '—'}</td>
+                  <td className="px-2 py-1 text-right whitespace-nowrap">
+                    <IconButton icon="pencil" aria-label={`Modifier ${client.name}`} onClick={() => openForm(client)} />
+                    {isAdmin && <IconButton icon="trash" variant="danger" aria-label={`Supprimer ${client.name}`} onClick={() => setToDelete(client)} />}
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
-      {/* Mobile card list */}
-      <div className="md:hidden space-y-3">
-        {filtered.length === 0 ? (
-          <div className="bg-white dark:bg-gray-900 rounded-xl p-8 text-center text-fg-subtle shadow-sm border border-gray-100 dark:border-gray-800">
-            Aucun client trouvé
-          </div>
-        ) : (
-          filtered.map(client => (
-            <div
-              key={client.id}
-              onClick={() => navigate(`/clients/${client.id}`)}
-              className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-4 cursor-pointer active:bg-blue-50 dark:active:bg-blue-900/20 transition-colors"
-            >
-              <div className="flex items-start justify-between">
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-gray-900 dark:text-gray-100 truncate">{client.name}</p>
-                  {client.contract_number && (
-                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Contrat: {client.contract_number}</p>
-                  )}
-                  {client.manager && (
-                    <p className="text-sm text-gray-500 dark:text-gray-400">{client.manager}</p>
-                  )}
-                </div>
-                <div className="flex gap-2 ml-3 shrink-0">
-                  <button
-                    onClick={e => { e.stopPropagation(); setEditClient(client); setShowModal(true); }}
-                    className="px-3 py-1.5 text-xs bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
-                  >
-                    Modifier
-                  </button>
-                  {user?.role === 'admin' && (
-                    <button
-                      onClick={e => handleDelete(client.id, e)}
-                      className="px-3 py-1.5 text-xs bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-lg transition-colors"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
+        {/* Cartes empilées : téléphone. */}
+        <ul className="md:hidden space-y-3" aria-label="Liste des clients">
+          {paged.rows.map((client) => (
+            <li key={client.id} className="rounded-card border border-line bg-surface shadow-raised p-4">
+              <Link to={`/clients/${client.id}`} className="block py-2.5 -my-2.5 font-semibold text-primary-fg underline underline-offset-2 hover:no-underline break-words">{client.name}</Link>
+              <dl className="mt-1 space-y-0.5 text-sm text-fg-muted">
+                {client.contract_number && <div className="flex gap-1"><dt>Contrat :</dt><dd>{client.contract_number}</dd></div>}
+                {client.manager && <div className="flex gap-1"><dt>Responsable :</dt><dd>{client.manager}</dd></div>}
+              </dl>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" variant="secondary" icon="pencil" onClick={() => openForm(client)} aria-label={`Modifier ${client.name}`}>Modifier</Button>
+                {isAdmin && <Button size="sm" variant="secondary" icon="trash" onClick={() => setToDelete(client)} aria-label={`Supprimer ${client.name}`} className="text-danger-fg">Supprimer</Button>}
               </div>
-            </div>
-          ))
-        )}
-      </div>
+            </li>
+          ))}
+        </ul>
 
-      {showModal && (
-        <Modal
-          client={editClient}
-          onClose={() => setShowModal(false)}
-          onSaved={() => { setShowModal(false); fetchClients(); }}
-        />
-      )}
+        {paged.pages > 1 && (
+          <nav aria-label="Pagination des clients" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-fg-muted">
+            <span>{paged.from} à {paged.to} sur {paged.total} clients · {pageLabel(paged.page, paged.pages)}</span>
+            <span className="flex gap-2">
+              <Button variant="secondary" size="sm" icon="arrow-left" disabled={paged.page <= 1} onClick={() => patchParams({ page: paged.page - 1 })}>Précédent</Button>
+              <Button variant="secondary" size="sm" iconRight="arrow-right" disabled={paged.page >= paged.pages} onClick={() => patchParams({ page: paged.page + 1 })}>Suivant</Button>
+            </span>
+          </nav>
+        )}
+      </DataState>
+
+      {form.open && <ClientFormModal client={form.client} onClose={() => setForm({ open: false, client: null })} onSaved={saved} />}
+
+      <ConfirmDialog
+        open={!!toDelete}
+        objectType="le client"
+        objectName={toDelete?.name}
+        description="Ses équipements, contacts, bons de service et documents seront aussi supprimés. Cette action est irréversible."
+        onConfirm={remove}
+        onClose={() => setToDelete(null)}
+      />
     </div>
   );
 }
