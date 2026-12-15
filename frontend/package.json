@@ -1,6 +1,6 @@
 {
   "name": "techbase-frontend",
-  "version": "0.0.19",
+  "version": "0.0.20",
   "license": "AGPL-3.0-only",
   "private": true,
   "scripts": {
