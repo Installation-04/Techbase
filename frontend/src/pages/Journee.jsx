@@ -53,8 +53,13 @@ function WorkOrderCard({ wo, onChanged, onReport }) {
   const transition = async (status, { undoTo, message } = {}) => {
     setBusy(true);
     try {
-      await axios.post(`/api/work-orders/${wo.id}/status`, { status });
+      const res = await axios.post(`/api/work-orders/${wo.id}/status`, { status });
       await onChanged();
+      if (res.queued) {
+        // No network: the change is saved on the phone and shown now; it is sent when the network is back.
+        toast.info('Enregistré hors ligne : sera envoyé au retour du réseau', { duration: 6000 });
+        return;
+      }
       toast.success(message, undoTo ? {
         action: { label: 'Annuler', onClick: () => transition(undoTo, { message: `Retour à « ${statusLabel(undoTo)} »` }) },
         duration: 8000,
@@ -72,14 +77,15 @@ function WorkOrderCard({ wo, onChanged, onReport }) {
     if (!note.trim()) return;
     setBusy(true);
     try {
-      await axios.post(`/api/clients/${wo.client_id}/logbook`, {
+      const res = await axios.post(`/api/clients/${wo.client_id}/logbook`, {
         title: `Note : ${wo.title}`.slice(0, 255),
         content: note.trim(),
         type: 'note',
+        entry_date: new Date().toISOString(), // the moment it was written, even if it is sent later
       });
       setNote('');
       setNoteOpen(false);
-      toast.success('Note ajoutée au journal du client');
+      toast.success(res.queued ? 'Note enregistrée hors ligne : elle sera envoyée au retour du réseau' : 'Note ajoutée au journal du client');
     } catch (err) {
       toast.error(errorMessage(err, "Impossible d'enregistrer la note"));
     } finally {

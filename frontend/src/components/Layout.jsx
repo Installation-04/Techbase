@@ -1,3 +1,4 @@
+import OfflineBar from './OfflineBar';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -173,6 +174,8 @@ export default function Layout({ children }) {
           <ThemeToggle />
           <NotificationBell />
         </header>
+
+        <OfflineBar />
 
         <main
           id="main-content"

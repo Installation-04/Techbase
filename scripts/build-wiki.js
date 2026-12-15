@@ -26,7 +26,7 @@ const GROUPS = [
     title: 'Utiliser',
     pages: [
       'premiers-pas', 'fiche-client', 'bons-de-service', 'ma-journee', 'rapports-d-intervention',
-      'maintenance-et-rappels', 'recherche-et-notifications', 'mode-sombre',
+      'maintenance-et-rappels', 'recherche-et-notifications', 'mode-hors-ligne', 'mode-sombre',
     ],
   },
 ];
