@@ -50,8 +50,8 @@ function WorkOrderRow({ wo, kind, user, onChanged, onSign }) {
   const start = async () => {
     setBusy(true);
     try {
-      await axios.post(`/api/work-orders/${wo.id}/status`, { status: 'in_progress' });
-      toast.success(`Bon démarré : ${wo.title}`);
+      const res = await axios.post(`/api/work-orders/${wo.id}/status`, { status: 'in_progress' });
+      toast.success(res.queued ? `Démarrage enregistré hors ligne : ${wo.title}` : `Bon démarré : ${wo.title}`);
       await onChanged();
     } catch (err) {
       toast.error(errorMessage(err, 'Impossible de démarrer le bon de service'));

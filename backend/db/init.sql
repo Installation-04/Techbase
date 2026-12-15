@@ -232,6 +232,16 @@ CREATE TABLE IF NOT EXISTS audit_log (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at DESC);
+-- Answers kept for the writes queued offline (see middleware/idempotency.js).
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key VARCHAR(80) NOT NULL,
+  scope VARCHAR(200) NOT NULL,
+  status_code INTEGER NOT NULL,
+  body JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, key)
+);
 ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS ip VARCHAR(64);
 ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS user_agent VARCHAR(255);
 ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS target_type VARCHAR(40);

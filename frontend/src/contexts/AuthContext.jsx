@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { shouldForceLogout } from '../lib/http.mjs';
+import { setUser as setOfflineUser } from '../lib/offline/manager';
 
 const AuthContext = createContext(null);
 
@@ -9,6 +10,8 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   const doLogout = () => {
+    // The data downloaded for offline use goes away with the session (a shared phone keeps nothing).
+    try { setOfflineUser(null, { forget: JSON.parse(localStorage.getItem('user') || 'null')?.id }); } catch { /* ignore */ }
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     delete axios.defaults.headers.common['Authorization'];
@@ -20,7 +23,9 @@ export function AuthProvider({ children }) {
     const savedUser = localStorage.getItem('user');
     if (token && savedUser) {
       try {
-        setUser(JSON.parse(savedUser));
+        const saved = JSON.parse(savedUser);
+        setUser(saved);
+        setOfflineUser(saved?.id);
         axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
       } catch {
         // A damaged saved session is the same as no session: show the sign-in page.
@@ -50,6 +55,7 @@ export function AuthProvider({ children }) {
     localStorage.setItem('user', JSON.stringify(user));
     axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
     setUser(user);
+    setOfflineUser(user?.id);
     return user;
   };
 

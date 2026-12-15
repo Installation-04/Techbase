@@ -4,6 +4,7 @@ Toutes les versions notables de TechIBase sont documentées ici. Le projet est e
 
 ## [Non publié]
 
+- **Mode hors ligne.** L'application s'ouvre sans réseau (service worker, installable sur l'écran d'accueil), garde les dernières données de la journée, des bons et des clients sur l'appareil (par utilisateur, effacées à la déconnexion), et met en file d'attente les changements de statut et les notes du journal faits hors ligne ; ils partent dans l'ordre au retour du réseau, avec une clé d'idempotence (nouvelle table `idempotency_keys`, aucune note en double). Une bande d'état montre ce qui attend, ce qui a été refusé (Réessayer / Abandonner). Mots de passe, documents et administration ne sont jamais gardés sur l'appareil.
 ## [0.0.19] - Refonte UI/UX
 
 - **Raccords entre les écrans.** Les liens de l'accueil utilisent les mêmes paramètres que la liste des bons (`statut`, `retard`, `assigne`, nouveau filtre « Échéance aujourd'hui »), « Nouveau client » et « Nouveau bon » de la palette ouvrent leur formulaire, les titres de bons mènent à la page de détail, la palette retient les fiches ouvertes récemment et les notifications se placent au-dessus de la barre du bas sur mobile.

@@ -5,6 +5,7 @@ const { validate } = require('../middleware/validate');
 const { serverError } = require('../lib/respond');
 const { rollMaintenanceForward } = require('../lib/reminders');
 const { audit } = require('../lib/audit');
+const { idempotent } = require('../middleware/idempotency');
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // "2026-02-31" matches the regexp and Date.parse accepts it (rolls over to March),
@@ -94,7 +95,7 @@ async function applyStatusChange(db, before, status) {
 // after a mistaken Démarrer/Terminer; 'cancelled' stays out of reach of this shortcut.
 // Unlike PUT /work-orders/:id it touches nothing but the status, so a phone never
 // overwrites the other fields with stale values.
-router.post('/work-orders/:id/status', authenticate, validate({
+router.post('/work-orders/:id/status', authenticate, idempotent, validate({
   status: { required: true, type: 'string', enum: ['open', 'assigned', 'in_progress', 'done'] },
 }), async (req, res) => {
   const db = req.app.locals.db;

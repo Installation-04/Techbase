@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { authenticate } = require('../middleware/auth');
 const { serverError } = require('../lib/respond');
+const { idempotent } = require('../middleware/idempotency');
 
 router.get('/clients/:clientId/logbook', authenticate, async (req, res) => {
   const db = req.app.locals.db;
@@ -16,7 +17,7 @@ router.get('/clients/:clientId/logbook', authenticate, async (req, res) => {
   }
 });
 
-router.post('/clients/:clientId/logbook', authenticate, async (req, res) => {
+router.post('/clients/:clientId/logbook', authenticate, idempotent, async (req, res) => {
   const db = req.app.locals.db;
   const { title, content, type, entry_date } = req.body;
   if (!title) return res.status(400).json({ error: 'Titre requis' });
