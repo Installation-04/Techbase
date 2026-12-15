@@ -4,6 +4,8 @@ Toutes les versions notables de TechIBase sont documentées ici. Le projet est e
 
 ## [Non publié]
 
+## [0.0.21] - Mode hors ligne
+
 - **La 0.0.20 n'a pas été publiée** : la construction de l'image `techbase-backend` pour arm64 a échoué (instruction illégale sous l'émulation QEMU de la CI, sans lien avec le code) après la publication de deux autres images ; ce numéro est donc écarté. Son contenu (le mode hors ligne) est dans cette version.
 ## [0.0.20] - Mode hors ligne (non publiée)
 
